@@ -355,3 +355,41 @@ def dispatcher(bp, name, params=()):
     BS.add_event_dispatcher(bp, name)
     for pn, pt in params:
         BS.add_event_dispatcher_parameter(bp, name, pn, pt)
+
+
+# ----------------------------------------------------------------------------- time-boxed job runner
+def run_steps(steps, requested, budget=16.0):
+    """Run named steps inside the 30 s execute_python_code limit.
+    steps[name] is a callable or a list of callables (jobs). A request "name@k" resumes at job k.
+    When the budget runs out the runner prints "CONTINUE name@k" and the driver calls again."""
+    import time
+    t0 = time.time()
+    for req in requested:
+        name, _, start = req.partition("@")
+        jobs = steps[name]
+        if callable(jobs):
+            jobs = [jobs]
+        k = int(start or 0)
+        while k < len(jobs):
+            if time.time() - t0 > budget:
+                rest = ["{}@{}".format(name, k)] + [r for r in requested[requested.index(req) + 1:]]
+                print("CONTINUE " + " ".join(rest))
+                return
+            jobs[k]()
+            k += 1
+    print("ALL DONE")
+
+
+def cdo_comp(bp, comp_prop, **props):
+    """Edit an inherited (native) component on the Blueprint's class default object, e.g.
+    cdo_comp(bp, "mesh", skeletal_mesh_asset=asset). set_component_property cannot reach these."""
+    b = load(bp)
+    cdo = unreal.get_default_object(b.generated_class())
+    c = cdo.get_editor_property(comp_prop)
+    for k, v in props.items():
+        try:
+            c.set_editor_property(k, v)
+        except Exception as e:  # noqa
+            print("  !! cdo_comp", bp, comp_prop, k, e)
+    unreal.EditorAssetLibrary.save_loaded_asset(b, False)
+    return c
