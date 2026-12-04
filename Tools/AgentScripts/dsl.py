@@ -7,6 +7,8 @@ Macros understood by write() (expanded before the code is sent):
   @Cat:Var           -> (Variables|Cat|GetVar)
   (set! Var x)       -> (Variables|Default|SetVar x)
   (set! Cat:Var x)   -> (Variables|Cat|SetVar x)
+  :KeyName "Key"     -> :KeyName (Utilities|Name|MakeLiteralName :Value "Key")
+                        (Blackboard KeyName pins are by-ref, so a literal cannot be typed into them)
 """
 import json
 import re
@@ -79,6 +81,7 @@ def pins_short(bp, graph_name, type_id):
 
 
 def expand(code):
+    code = re.sub(':KeyName "(' + IDENT + ')"', r':KeyName (Utilities|Name|MakeLiteralName :Value "\1")', code)
     code = re.sub(r"\bT\.(" + IDENT + ")",
                   lambda m: "(Class|PDAAITuning|Get{} :self (Variables|Default|GetTuning))".format(m.group(1)), code)
     code = re.sub("@(" + IDENT + "):(" + IDENT + ")",

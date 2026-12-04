@@ -252,7 +252,8 @@ BARKER_JOBS = [
       ins=[("EventName", "name")], outs=[("Line", "text"), ("Found", "bool")]),
 
     F(BARKER, "Bark", """(fn Bark (Event Cooldown)
-  (return (CallFunction|BarkName :EventName (GameplayTags|GetTagName Event) :Cooldown Cooldown)))"""),
+  (bind said (CallFunction|BarkName :EventName (GameplayTags|GetTagName Event) :Cooldown Cooldown))
+  (return said))"""),
 
     F(BARKER, "BarkName", """(fn BarkName (EventName Cooldown)
   (bind now (Utilities|Time|GetGameTimeinSeconds))
@@ -382,7 +383,8 @@ CHAR_JOBS = [
     F(BASE, "Say", """(fn Say (EventName Cooldown)
   (if @bDead
     (return false))
-  (return (Class|BPCBarker|BarkName :self @Barker :EventName EventName :Cooldown Cooldown)))"""),
+  (bind said (Class|BPCBarker|BarkName :self @Barker :EventName EventName :Cooldown Cooldown))
+  (return said))"""),
 
     F(BASE, "SetAIState", """(fn SetAIState (Tag)
   (set! AIStateTag Tag))""", ins=[("Tag", "FGameplayTag")]),
@@ -391,8 +393,8 @@ CHAR_JOBS = [
   (bind o (Utilities|Casting|CastToBP_HMCharacter :Object Other)
     (:then
       (bind ot (CallFunction|TeamId :self o))
-      (return (and (CallFunction|IsAlive :self o)
-                   (and (!= @Team 2) (and (!= ot 2) (!= ot @Team))))))
+      (bind alive (CallFunction|IsAlive :self o))
+      (return (and alive (and (!= @Team 2) (and (!= ot 2) (!= ot @Team))))))
     (:CastFailed
       (return false))))"""),
 
@@ -643,9 +645,14 @@ def proj_components():
 
 PROJ_JOBS = [
     proj_components,
+    # The sphere uses BlockAllDynamic, which also blocks the Visibility trace channel that AI sight uses:
+    # an arrow flying along the archer's line of sight hid the player from it for a moment (TargetVisible
+    # flickered off, the archer started to chase). Traces now pass through; hits on pawns still work.
     EG(PROJ, """(event EventBeginPlay
   (Actor|SetLifeSpan :InLifespan 5.0)
-  (Collision|IgnoreActorwhenMoving :self @Sphere :Actor (Actor|GetOwner) :bShouldIgnore true))
+  (Collision|IgnoreActorwhenMoving :self @Sphere :Actor (Actor|GetOwner) :bShouldIgnore true)
+  (Collision|SetCollisionResponsetoChannel :self @Sphere :Channel "ECC_Visibility" :NewResponse "ECR_Ignore")
+  (Collision|SetCollisionResponsetoChannel :self @Sphere :Channel "ECC_Camera" :NewResponse "ECR_Ignore"))
 
 (event Collision|EventHit (MyComp Other OtherComp bSelfMoved HitLocation HitNormal NormalImpulse Hit)
   (if (not @bSpent)
