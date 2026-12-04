@@ -228,3 +228,130 @@ def cprop(bp, cname, prop, value):
 def ensure_dirs(*dirs):
     for d in dirs:
         EAL.make_directory(d)
+
+
+# ----------------------------------------------------------------------------- graph helpers
+def fn_ids(bp, fname):
+    """(entry_id, result_id) of a function graph."""
+    e = r = ""
+    for n in BS.get_nodes_in_graph(bp, fname, 0, "", False):
+        if n.node_type == "K2Node_FunctionEntry":
+            e = n.node_id
+        elif n.node_type == "K2Node_FunctionResult":
+            r = n.node_id
+    return e, r
+
+
+def wipe(bp, graph_name, keep=("K2Node_FunctionEntry", "K2Node_FunctionResult")):
+    """Delete every node of a graph except entry/result (idempotent rebuilds)."""
+    k = 0
+    for n in BS.get_nodes_in_graph(bp, graph_name, 0, "", False):
+        if n.node_type not in keep:
+            BS.delete_node(bp, graph_name, n.node_id)
+            k += 1
+    return k
+
+
+_KEYS = {}
+
+
+def self_key(bp, fname):
+    """spawner key for calling a Blueprint's own (or parent BP) function."""
+    ck = (bp, fname)
+    if ck in _KEYS:
+        return _KEYS[ck]
+    for m in BS.discover_nodes(bp, fname, "", 80):
+        k = m.spawner_key
+        if k.startswith("FUNC ") and k.endswith("::" + fname):
+            _KEYS[ck] = k
+            return k
+    raise RuntimeError("no spawner key for {} in {}".format(fname, bp))
+
+
+class G:
+    """Accumulates a build_graph spec. Refs are auto-numbered when not given."""
+
+    def __init__(self, bp, graph_name):
+        self.bp, self.graph_name = bp, graph_name
+        self.nodes, self.conns, self.defs = [], [], []
+        self._i = 0
+
+    def _r(self, ref):
+        if ref:
+            return ref
+        self._i += 1
+        return "n{}".format(self._i)
+
+    def node(self, ntype, ref="", **p):
+        ref = self._r(ref)
+        self.nodes.append(N(ref, ntype, **p))
+        return ref
+
+    def call(self, cls, fn, ref="", **defaults):
+        ref = self.node("function_call", ref, **{"class": cls, "function": fn})
+        for k, v in defaults.items():
+            self.d(ref, k, v)
+        return ref
+
+    def selfcall(self, fn, ref="", bp=None, **defaults):
+        ref = self.node("spawner_key", ref, key=self_key(bp or self.bp, fn))
+        for k, v in defaults.items():
+            self.d(ref, k, v)
+        return ref
+
+    def key(self, spawner_key, ref="", **defaults):
+        ref = self.node("spawner_key", ref, key=spawner_key)
+        for k, v in defaults.items():
+            self.d(ref, k, v)
+        return ref
+
+    def get(self, var, ref=""):
+        return self.node("variable_get", ref, variable=var)
+
+    def set(self, var, ref=""):
+        return self.node("variable_set", ref, variable=var)
+
+    def tun(self, field, ref=""):
+        t = self.get("Tuning")
+        m = self.node("member_get", ref, member=field, **{"class": "PDA_AITuning_C"})
+        self.c(t + ".Tuning", m + ".self")
+        return m
+
+    def math(self, fn, a=None, b=None, ref="", cls="KismetMathLibrary"):
+        """binary math: a/b are 'ref.pin' strings or literal values."""
+        r = self.call(cls, fn, ref)
+        for pin, v in (("A", a), ("B", b)):
+            if v is None:
+                continue
+            if isinstance(v, str) and "." in v and not v.replace(".", "").replace("-", "").isdigit():
+                self.c(v, r + "." + pin)
+            else:
+                self.d(r, pin, v)
+        return r
+
+    def c(self, a, b):
+        self.conns.append(C(a, b))
+
+    def d(self, ref, pin, value):
+        self.defs.append(D(ref, pin, value))
+
+    def chain(self, *refs):
+        """exec chain: 'X' means X.then / X.execute; explicit 'X.pin' kept."""
+        for a, b in zip(refs, refs[1:]):
+            self.c(a if "." in a else a + ".then", b if "." in b else b + ".execute")
+
+    def build(self, layout=True, compile_after=True, label=""):
+        return graph(self.bp, self.graph_name, self.nodes, self.conns, self.defs, layout, compile_after, label)
+
+
+def collision(bp, cname, profile):
+    """Set a component's collision profile (BodyInstance import text keeps the other fields)."""
+    return cprop(bp, cname, "BodyInstance", '(CollisionProfileName="{}")'.format(profile))
+
+
+def dispatcher(bp, name, params=()):
+    """(Re)create an event dispatcher with exactly these params [(name, type)]."""
+    BS.remove_event_dispatcher(bp, name)
+    BS.add_event_dispatcher(bp, name)
+    for pn, pt in params:
+        BS.add_event_dispatcher_parameter(bp, name, pn, pt)

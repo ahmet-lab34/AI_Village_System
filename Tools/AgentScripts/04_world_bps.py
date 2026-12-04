@@ -1,0 +1,170 @@
+"""Layer 2c - world Blueprints: NavArea_Road, BP_RoadSegment, BP_NoStandZone, BP_Lamp, BP_TimeOfDay.
+Graphs are written with the engine graph DSL (dsl.py). Run inside the editor; idempotent."""
+import importlib
+import json
+import sys
+
+AGENT_DIR = r"C:\Users\ahmet\OneDrive\Documents\Unreal Projects\Hollowmere\Tools\AgentScripts"
+if AGENT_DIR not in sys.path:
+    sys.path.insert(0, AGENT_DIR)
+import unreal  # noqa: E402
+import hmlib  # noqa: E402
+import dsl  # noqa: E402
+importlib.reload(hmlib)
+importlib.reload(dsl)
+
+BS = unreal.BlueprintService
+W = "/Game/Hollowmere/World"
+CORE = "/Game/Hollowmere/Core"
+MAT = "/Game/Hollowmere/Materials"
+
+
+def write(bp, graph_name, code):
+    err = dsl.write(bp, graph_name, code)
+    print("DSL", bp.rsplit("/", 1)[-1], graph_name, "->", "ok" if err is None else err)
+
+
+def nav_area():
+    bp = W + "/NavArea_Road"
+    hmlib.create_bp(bp, "/Script/NavigationSystem.NavArea")
+    hmlib.set_cdo(bp, "DefaultCost", "0.5")
+    hmlib.set_cdo(bp, "DrawColor", "(B=40,G=110,R=170,A=255)")
+    hmlib.compile_bp(bp, quiet=True)
+    print("NavArea_Road DefaultCost =", BS.get_property(bp, "DefaultCost"))
+
+
+def road_segment():
+    bp = W + "/BP_RoadSegment"
+    hmlib.create_bp(bp, "/Script/Engine.Actor")
+    hmlib.comp(bp, "StaticMeshComponent", "Mesh")
+    hmlib.cprop(bp, "Mesh", "StaticMesh", "/Engine/BasicShapes/Cube.Cube")
+    hmlib.cprop(bp, "Mesh", "OverrideMaterials", "({}/MI_Road.MI_Road)".format(MAT))
+    hmlib.comp(bp, "NavModifierComponent", "NavMod")
+    hmlib.cprop(bp, "NavMod", "AreaClass", "{}/NavArea_Road.NavArea_Road_C".format(W))
+    hmlib.compile_bp(bp, quiet=True)
+    print("RoadSegment AreaClass:", BS.get_component_property(bp, "NavMod", "AreaClass"))
+
+
+def no_stand():
+    bp = W + "/BP_NoStandZone"
+    hmlib.create_bp(bp, "/Script/Engine.Actor")
+    hmlib.comp(bp, "BoxComponent", "Zone")
+    hmlib.cprop(bp, "Zone", "BoxExtent", "(X=120.0,Y=120.0,Z=100.0)")
+    hmlib.cprop(bp, "Zone", "ShapeColor", "(R=255,G=60,B=60,A=255)")
+    hmlib.cprop(bp, "Zone", "bHiddenInGame", "True")
+    hmlib.collision(bp, "Zone", "NoCollision")
+    hmlib.compile_bp(bp, quiet=True)
+
+
+def lamp():
+    bp = W + "/BP_Lamp"
+    hmlib.create_bp(bp, "/Script/Engine.Actor")
+    hmlib.comp(bp, "StaticMeshComponent", "Post")
+    hmlib.cprop(bp, "Post", "StaticMesh", "/Engine/BasicShapes/Cylinder.Cylinder")
+    hmlib.cprop(bp, "Post", "RelativeLocation", "(X=0,Y=0,Z=150)")
+    hmlib.cprop(bp, "Post", "RelativeScale3D", "(X=0.15,Y=0.15,Z=3.0)")
+    hmlib.cprop(bp, "Post", "OverrideMaterials", "({}/MI_Wood.MI_Wood)".format(MAT))
+    hmlib.comp(bp, "StaticMeshComponent", "Head")
+    hmlib.cprop(bp, "Head", "StaticMesh", "/Engine/BasicShapes/Sphere.Sphere")
+    hmlib.cprop(bp, "Head", "RelativeLocation", "(X=0,Y=0,Z=310)")
+    hmlib.cprop(bp, "Head", "RelativeScale3D", "(X=0.35,Y=0.35,Z=0.35)")
+    hmlib.cprop(bp, "Head", "OverrideMaterials", "({}/MI_Lamp.MI_Lamp)".format(MAT))
+    hmlib.collision(bp, "Head", "NoCollision")
+    hmlib.comp(bp, "PointLightComponent", "Light")
+    hmlib.cprop(bp, "Light", "RelativeLocation", "(X=0,Y=0,Z=300)")
+    hmlib.cprop(bp, "Light", "Intensity", "8000.0")
+    hmlib.cprop(bp, "Light", "AttenuationRadius", "1400.0")
+    hmlib.cprop(bp, "Light", "LightColor", "(B=120,G=190,R=255,A=255)")
+    hmlib.cprop(bp, "Light", "CastShadows", "False")
+    hmlib.cprop(bp, "Light", "bVisible", "False")
+    hmlib.func(bp, "SetOn", inputs=[("On", "bool")])
+    hmlib.compile_bp(bp, quiet=True)
+    write(bp, "SetOn", """(fn SetOn (On)
+  (Rendering|SetVisibility :self @Light :bNewVisibility On))""")
+    hmlib.compile_bp(bp)
+
+
+def time_of_day():
+    bp = CORE + "/BP_TimeOfDay"
+    hmlib.create_bp(bp, "/Script/Engine.Actor")
+    hmlib.var(bp, "Tuning", "PDA_AITuning_C", "/Game/Hollowmere/Data/DA_AITuning.DA_AITuning")
+    hmlib.var(bp, "Hours", "float", "7.5")
+    hmlib.var(bp, "Day", "int", "1")
+    hmlib.var(bp, "LastHour", "int", "-1")
+    hmlib.var(bp, "DayLength", "float", "720.0")
+    hmlib.var(bp, "SunActor", "DirectionalLight", editable=True)
+    hmlib.var(bp, "MoonActor", "DirectionalLight", editable=True)
+    hmlib.wipe(bp, "EventGraph")
+    hmlib.dispatcher(bp, "OnHourChanged", [("Hour", "int")])
+    for f, ins, outs in (("UpdateSky", (), ()), ("UpdateLamps", (), ()), ("IsNight", (), (("Night", "bool"),)),
+                         ("GetClockText", (), (("Clock", "string"),)), ("GetHour", (), (("Hour", "float"),))):
+        hmlib.func(bp, f, ins, outs)
+    if BS.function_exists(bp, "TestFlow"):
+        dsl._x("remove_function_graph", {"blueprint": dsl.bpref(bp), "graph_name": "TestFlow"})
+    hmlib.compile_bp(bp, quiet=True)
+
+    write(bp, "UpdateSky", """(fn UpdateSky ()
+  (bind elev (* (- @Hours 6.0) 15.0))
+  (bind s (Math|Trig|Sin(Degrees) elev))
+  (Transformation|SetActorRotation :self @SunActor
+     :NewRotation (Math|Rotator|MakeRotator :Roll 0.0 :Pitch (- elev) :Yaw 205.0))
+  (Transformation|SetActorRotation :self @MoonActor
+     :NewRotation (Math|Rotator|MakeRotator :Roll 0.0 :Pitch (- 180.0 elev) :Yaw 205.0))
+  (Rendering|Components|Light|SetIntensity :self (Class|Light|GetLightComponent :self @SunActor)
+     :NewIntensity (* 10.0 (Math|Float|Clamp(Float) (* s 4.0) 0.0 1.0)))
+  (Rendering|Components|Light|SetIntensity :self (Class|Light|GetLightComponent :self @MoonActor)
+     :NewIntensity (* 0.6 (Math|Float|Clamp(Float) (* s -4.0) 0.0 1.0))))""")
+
+    write(bp, "IsNight", """(fn IsNight ()
+  (return (or (>= @Hours T.NightStartHour) (< @Hours T.NightEndHour))))""")
+
+    write(bp, "GetHour", """(fn GetHour ()
+  (return @Hours))""")
+
+    write(bp, "GetClockText", """(fn GetClockText ()
+  (bind hh (Math|Float|Floor @Hours))
+  (bind mm (Math|Float|Floor (* (- @Hours hh) 60.0)))
+  (bind hs (Utilities|String|ToString(Text) (Utilities|Text|ToText(Integer) hh :MinimumIntegralDigits 2)))
+  (bind ms (Utilities|String|ToString(Text) (Utilities|Text|ToText(Integer) mm :MinimumIntegralDigits 2)))
+  (return (Utilities|String|Append
+            (Utilities|String|Append "Day " (Utilities|String|ToString(Integer) @Day))
+            (Utilities|String|Append (Utilities|String|Append "   " hs) (Utilities|String|Append ":" ms)))))""")
+
+    write(bp, "UpdateLamps", """(fn UpdateLamps ()
+  (bind night (CallFunction|IsNight))
+  (bind lamps (Actor|GetAllActorsOfClass :ActorClass "/Game/Hollowmere/World/BP_Lamp.BP_Lamp_C"))
+  (for lamp lamps
+    (Class|BPLamp|SetOn :self lamp :On night)))""")
+
+    hmlib.wipe(bp, "EventGraph")
+    write(bp, "EventGraph", """(event EventBeginPlay
+  (set! Hours T.StartHour)
+  (set! DayLength T.DayLengthSeconds)
+  (set! LastHour (Math|Float|Floor @Hours))
+  (CallFunction|UpdateSky)
+  (CallFunction|UpdateLamps))
+
+(event EventTick (DeltaSeconds)
+  (set! Hours (+ @Hours (/ (* DeltaSeconds 24.0) @DayLength)))
+  (if (>= @Hours 24.0)
+    (set! Hours (- @Hours 24.0))
+    (set! Day (+ @Day 1)))
+  (bind h (Math|Float|Floor @Hours))
+  (if (!= h @LastHour)
+    (set! LastHour h)
+    (Default|CallOnHourChanged :Hour h)
+    (CallFunction|UpdateLamps))
+  (CallFunction|UpdateSky))""")
+    hmlib.compile_bp(bp)
+
+
+STEPS = {"nav": nav_area, "road": road_segment, "nostand": no_stand, "lamp": lamp, "tod": time_of_day}
+
+
+def main():
+    hmlib.ensure_dirs(W, CORE)
+    for s in (globals().get("HM_STEPS") or list(STEPS)):
+        STEPS[s]()
+
+
+main()
