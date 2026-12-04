@@ -27,3 +27,7 @@ Desktop.ini
 
 # Local Claude settings
 .claude/settings.local.json
+
+# Python caches from agent scripts
+__pycache__/
+*.pyc
