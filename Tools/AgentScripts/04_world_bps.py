@@ -137,6 +137,7 @@ def hide_bush():
         hmlib.BS.reparent_component(bp, c, "Root")
     hmlib.var(bp, "bPlayerIn", "bool", "false")
     hmlib.func(bp, "Check")
+    hmlib.func(bp, "HasPlayer", (), [("In", "bool")], strict=True)
     hmlib.compile_bp(bp, quiet=True)
     hmlib.wipe(bp, "EventGraph", keep=())
     # collision is set at BeginPlay, not in the template: placed instances keep old component values (debug.md)
@@ -158,6 +159,10 @@ def hide_bush():
     (:then
       (Class|BPPlayer|Note :self pl :Msg "Hidden in the bush" :Seconds 0.5))
     (:CastFailed)))""")
+    hmlib.wipe(bp, "HasPlayer")
+    # read by the bandits (AIC_Bandit.PlayerInBush)
+    write(bp, "HasPlayer", """(fn HasPlayer ()
+  (return @bPlayerIn))""")
     hmlib.compile_bp(bp)
     hmlib.save(bp)
 

@@ -23,6 +23,7 @@ The design is `ai_design.md` (§10 = as built). The PIE probes are in `Tools/Age
 ## 4. Never use an impure call inside a return, select or math operator
 - **Why:** in Blueprint such a call never executes, so the function returns the default value. `IsEnemyOf` was always false and barks never played [3].
 - **How to check:** bind the call to a local first, then use the local. `Tools/AgentScripts/audit_dead_calls.py` reports 0 dead calls.
+- **Also:** a `bind` of pure nodes is read again where it is used, not stored, so compute it after nothing it reads has changed (a state flag tested after `set!` was always false [27]). `IsValid` is an exec macro, not a bool: use a cast with both branches and finish a task in each [26].
 
 ## 5. Signatures are strict and read back; restart the editor after renaming a parameter
 - **Why:** a renamed parameter stayed on the function and broke every caller on the next editor start. The first fix only removed the visible pin, so the parameter came back after the restart [17].

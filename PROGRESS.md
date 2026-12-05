@@ -20,7 +20,7 @@ layer at a time, from `ai_design.md`. Every build step is a re-runnable Python s
 | Rook (companion) | Done |
 | Bandit squad (7: camp 4 melee + 1 archer, road 2) | Done |
 | The Warden (StateTree with utility) | Done |
-| Docs: `ai_design.md` (+ §10 as built), `debug.md` (25 AI bugs + tooling table), this file, `.claude/skills/game-ai/SKILL.md`, `CHECKLIST.md` | Done (FILL places left for the student) |
+| Docs: `ai_design.md` (+ §10 as built), `debug.md` (27 AI bugs + tooling table), this file, `.claude/skills/game-ai/SKILL.md`, `CHECKLIST.md` | Done (FILL places left for the student) |
 | Editor restart compile check | 0 `[Compiler]` lines, Map check 0 errors (after the fix in debug.md 17) |
 | `sync_tuning.py check` | 28 perception / EQS values, 0 mismatches |
 | Gameplay Debugger screenshots: perception cone, EQS points with scores, BT running | Done — `Docs/Screenshots/01`, `01b`, `03`, `04` |
@@ -72,6 +72,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 
 | 19 | (this commit) | 12-05 | Hiding bushes: `BP_HideBush` blocks bandit sight, 7 placed at the camp and the forest road, "Hidden in the bush" note (user request) | PIE: inside a camp bush, unseen for 18 s with bandits 10–14 m away and one at 2.4 m facing it; 5 m outside the same bush, seen within 3 s and attacked |
 | 20 | (this commit) | 12-05 | Villagers go home at nightfall (20:00), each to their own house; inn moved to 18–20; a villager without a house shares one (user request) | PIE: 19:10 all at the inn, Mira at the stall; 21:30 all 7 inside 7 different houses |
+| 21 | (this commit) | 12-05 | Bush rules (fighting bandits keep you, suspicious ones investigate the bush, 3 m = found) and the squad call into the fight (user request); debug.md 26–27 | PIE: suspicious bandit walks to the bush and attacks at 1.4 m; fighting bandit keeps attacking after the player hides 7 m away; one bandit's fight pulls in the two within 20 m |
 
 ## Requirement → where to see it
 

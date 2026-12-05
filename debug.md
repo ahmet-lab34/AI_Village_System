@@ -1,7 +1,7 @@
 # Hollowmere — debug log
 
 Real bugs met while building the AI, in the order they were found. Every entry says what was seen, how it
-was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–25 are AI bugs (22 is a false alarm, kept for its testing lesson); the
+was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–27 are AI bugs (22 is a false alarm, kept for its testing lesson); the
 tooling bugs (editor, MCP, Python) are listed shortly at the end.
 
 How bugs were found:
@@ -189,6 +189,20 @@ How bugs were found:
 - **Fix:** three new DA_AITuning fields on the bandit sight config: `BanditAutoSeeRange` 400 cm (`AutoSuccessRangeFromLastSeenLocation`: a target that stays within 4 m of where it was last seen stays seen, with no trace), `BanditSightBackOffset` 120 cm and `BanditSightNearClip` 80 cm (`PointOfViewBackwardOffset` / `NearClippingRadius`: the cone's apex sits 1.2 m behind the eyes, so a target beside the bandit is inside the cone; only a small spot right behind its back is clipped). `09_bandits.py perception` sets them, `sync_tuning.py` checks them.
 - **Check:** the same camp fight, sampled every 10 s for 40 s: every bandit within 1.5–3 m stays in Combat (alert 3) with `TargetVisible` true, and nobody barks the search lines. `sync_tuning.py check`: 0 mismatches.
 
+
+### 26. A suspicious bandit stayed Suspicious forever after the player hid
+- **Seen:** while building the bush rules: a bandit glimpsed the player at 13 m, the player stepped into a bush, and the bandit stood still in Suspicious for more than 8 s instead of investigating.
+- **Found with:** a PIE probe of its blackboard every 0.7 s: `AlertState` 1, `TargetVisible` false, `LastKnownLocation` on the player, nothing changing.
+- **Cause:** the new `BTT_ResolveSuspicion` code used `IsValid` inside an `if`. In the graph language `IsValid` is the macro with two exec outputs (Is Valid / Is Not Valid), not a pure bool, so the `if` had no exec input and everything after it, including `FinishExecute`, never ran. The task never finished.
+- **Fix:** the target check is a cast with both branches written out (`:then` investigate where it was last seen, `:CastFailed` investigate the noise), and each branch calls `FinishExecute`.
+- **Check:** the same test: Suspicious → Investigate after 2 s, walks to the spot in the bush, finds the player at 1.4 m → Combat.
+
+### 27. The squad was never called into the fight
+- **Seen:** a bandit found the player in a bush and fought, but the bandits 16–18 m away only came to investigate the alert shout.
+- **Found with:** a PIE probe calling `AlertAllies` by hand: the nearby bandits joined at once, so the function worked and was not being reached from `SetAlert`.
+- **Cause:** `SetAlert` kept "this bandit starts a fight" in a `bind` of `(!= @Alert 3)` and used it after `(set! Alert NewState)`. A bind of pure nodes is not a stored value: the graph reads it again where it is used, and by then `Alert` was already 3, so the test was always false.
+- **Fix:** the shout and the squad call both happen before `Alert` is set, each in its own `if`.
+- **Check:** fresh PIE, `SetAlert(3)` on one camp bandit: the two bandits 16 m away switch to Combat in the same frame, the two at 24–27 m stay on patrol (`AlertNoiseRange` 20 m).
 ---
 
 ## Tooling bugs (editor, MCP, Python)

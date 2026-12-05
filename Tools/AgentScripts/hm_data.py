@@ -102,6 +102,8 @@ TUNING = [
     # the sight trace), and move the sight cone's apex back so a target beside the bandit is inside the cone
     ("Bandit", "BanditAutoSeeRange", "float", 400), ("Bandit", "BanditSightBackOffset", "float", 120),
     ("Bandit", "BanditSightNearClip", "float", 80),
+    # a bandit this close to the player hiding in a bush finds them (any state)
+    ("Bandit", "BanditBushDetectRange", "float", 300),
     ("Bandit", "BanditSearchTime", "float", 20), ("Bandit", "BanditSearchRadius", "float", 800),
     ("Bandit", "BanditMaxMeleeTokens", "int", 2), ("Bandit", "BanditMeleeRange", "float", 180),
     ("Bandit", "BanditMeleeDamage", "float", 10), ("Bandit", "BanditMeleeCooldown", "float", 1.2),

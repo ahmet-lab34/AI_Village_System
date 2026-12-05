@@ -194,7 +194,11 @@ AIC_FUNCS = (("SetupBrain", (("P", "Pawn"),), ()),
              ("HandleSight", (("Who", "Actor"), ("Sensed", "bool"), ("Loc", "FVector")), ()),
              ("OnSeeEnemy", (("Dist", "float"), ("Loc", "FVector")), ()),
              ("HandleNoise", (("Who", "Actor"), ("Tag", "name"), ("Loc", "FVector")), ()),
-             ("HandleHit", (("Who", "Actor"),), ()))
+             ("HandleHit", (("Who", "Actor"),), ()),
+             ("PlayerInBush", (("P", "Actor"),), (("In", "bool"),)),
+             ("SpotInBush", (("P", "Actor"),), ()),
+             ("AlertAllies", (), ()),
+             ("JoinFight", (("T", "Actor"), ("Loc", "FVector")), ()))
 
 
 def sig_pawns():
@@ -215,7 +219,7 @@ def sig_pawns():
 def sig_aic():
     for n, t, d in (("Tuning", "PDA_AITuning_C", DA), ("Bandit", "BP_Bandit_C", ""), ("BBC", "BlackboardComponent", ""),
                     ("GM", "BP_HollowGameMode_C", ""), ("Alert", "int", "-1"), ("LastSeenTime", "float", "-100.0"),
-                    ("SearchEndTime", "float", "0.0")):
+                    ("SearchEndTime", "float", "0.0"), ("bJoining", "bool", "false")):
         hmlib.var(AIC, n, t, d)
     hmlib.var(AIC, "StateTags", "FGameplayTag", array=True)
     hmlib.var(AIC, "StateBarks", "name", array=True)
@@ -449,8 +453,12 @@ AIC_JOBS = [
   ; started the retreat arrives a moment later and used to flip the state back to Combat
   (if (and (== @Alert 6) (!= NewState 5))
     (return))
+  ; starting a fight: shout, and call the squad (unless this bandit was itself called). Both happen before
+  ; Alert is set: a pure bind of (!= @Alert 3) is re-read when used, so after the set it was always false
   (if (and (== NewState 3) (!= @Alert 3))
     (Class|BPHMCharacter|EmitNoise :self @Bandit :Tag "Alert" :Range T.AlertNoiseRange))
+  (if (and (and (== NewState 3) (!= @Alert 3)) (not @bJoining))
+    (CallFunction|AlertAllies))
   (set! Alert NewState)
   (AI|Components|Blackboard|SetValueasEnum :self @BBC :KeyName "AlertState" :EnumValue (Math|Conversions|ToByte(Integer) NewState))
   (Class|BPHMCharacter|SetAIState :self @Bandit :Tag (Utilities|Array|Get(acopy) @StateTags NewState))
@@ -493,6 +501,8 @@ AIC_JOBS = [
             (CallFunction|OnSeeEnemy :Dist (Math|Vector|Distance(Vector) (Transformation|GetActorLocation :self @Bandit) Loc) :Loc Loc))
           (else
             (if (== cur ch)
+              (if (and (== @Alert 3) (CallFunction|PlayerInBush :P ch))
+                (return))
               (AI|Components|Blackboard|SetValueasBool :self @BBC :KeyName "TargetVisible" :BoolValue false)
               (AI|Components|Blackboard|SetValueasVector :self @BBC :KeyName "LastKnownLocation" :VectorValue Loc))))))
     (:CastFailed)))"""),
@@ -531,6 +541,53 @@ AIC_JOBS = [
           (AI|Components|Blackboard|SetValueasBool :self @BBC :KeyName "NeedCover" :BoolValue true))
         (CallFunction|SetAlert :NewState 3)))
     (:CastFailed)))"""),
+
+    F(AIC, "PlayerInBush", """(fn PlayerInBush (P)
+  (if (!= P (Game|GetPlayerPawn :PlayerIndex 0))
+    (return false))
+  (bind bushes (Actor|GetAllActorsOfClass :ActorClass "/Game/Hollowmere/World/BP_HideBush.BP_HideBush_C"))
+  (for hb bushes
+    (if (Class|BPHideBush|HasPlayer :self hb)
+      (return true)))
+  (return false))"""),
+
+    # close enough to the bush to find the player in it: straight into Combat (and the squad is called)
+    F(AIC, "SpotInBush", """(fn SpotInBush (P)
+  (AI|Components|Blackboard|SetValueasObject :self @BBC :KeyName "TargetActor" :ObjectValue P)
+  (AI|Components|Blackboard|SetValueasBool :self @BBC :KeyName "TargetVisible" :BoolValue true)
+  (AI|Components|Blackboard|SetValueasVector :self @BBC :KeyName "LastKnownLocation" :VectorValue (Transformation|GetActorLocation :self P))
+  (set! LastSeenTime (Utilities|Time|GetGameTimeinSeconds))
+  (CallFunction|SetAlert :NewState 3))"""),
+
+    # every other living bandit within AlertNoiseRange joins the fight against this bandit's target
+    F(AIC, "AlertAllies", """(fn AlertAllies ()
+  (bind t (Utilities|Casting|CastToActor :Object (AI|Components|Blackboard|GetValueasObject :self @BBC :KeyName "TargetActor"))
+    (:then
+      (bind here (Transformation|GetActorLocation :self @Bandit))
+      (bind loc (Transformation|GetActorLocation :self t))
+      (bind all (Actor|GetAllActorsOfClass :ActorClass "%s"))
+      (for a all
+        (if (!= a @Bandit)
+          (if (Class|BPHMCharacter|IsAlive :self a)
+            (if (< (Math|Vector|Distance(Vector) (Transformation|GetActorLocation :self a) here) T.AlertNoiseRange)
+              (bind ac (Utilities|Casting|CastToAIC_Bandit :Object (Pawn|GetController :self a))
+                (:then
+                  (CallFunction|JoinFight :self ac :T t :Loc loc))
+                (:CastFailed)))))))
+    (:CastFailed)))""" % BANDIT_C),
+
+    F(AIC, "JoinFight", """(fn JoinFight (T Loc)
+  (if (or (== @Alert 3) (== @Alert 6))
+    (return))
+  (if (not (Class|BPHMCharacter|IsAlive :self @Bandit))
+    (return))
+  (AI|Components|Blackboard|SetValueasObject :self @BBC :KeyName "TargetActor" :ObjectValue T)
+  (AI|Components|Blackboard|SetValueasVector :self @BBC :KeyName "LastKnownLocation" :VectorValue Loc)
+  (AI|Components|Blackboard|SetValueasVector :self @BBC :KeyName "StimulusLocation" :VectorValue Loc)
+  (set! LastSeenTime (Utilities|Time|GetGameTimeinSeconds))
+  (set! bJoining true)
+  (CallFunction|SetAlert :NewState 3)
+  (set! bJoining false))"""),
 
     EG(AIC, """(event EventOnPossess (PossessedPawn)
   (CallFunction|SetupBrain :P PossessedPawn))"""),
@@ -602,11 +659,19 @@ NODE_JOBS = [
       (bind bbc (AI|GetBlackboard :Target OwnerController))
       (if (AI|Components|Blackboard|GetValueasBool :self bbc :KeyName "TargetVisible")
         (Class|AICBandit|SetAlert :self c :NewState 3)
-        (else
+        (AI|BehaviorTree|FinishExecute :bSuccess true)
+        (return))
+      ; it saw someone (TargetActor set): investigate where it LAST saw them (e.g. in a bush); a noise only:
+      ; investigate the noise. The cast's branches end the chain, so both finish the task.
+      (bind ta (Utilities|Casting|CastToActor :Object (AI|Components|Blackboard|GetValueasObject :self bbc :KeyName "TargetActor"))
+        (:then
+          (Class|AICBandit|SetAlert :self c :NewState 2)
+          (AI|BehaviorTree|FinishExecute :bSuccess true))
+        (:CastFailed
           (AI|Components|Blackboard|SetValueasVector :self bbc :KeyName "LastKnownLocation"
              :VectorValue (AI|Components|Blackboard|GetValueasVector :self bbc :KeyName "StimulusLocation"))
-          (Class|AICBandit|SetAlert :self c :NewState 2)))
-      (AI|BehaviorTree|FinishExecute :bSuccess true))
+          (Class|AICBandit|SetAlert :self c :NewState 2)
+          (AI|BehaviorTree|FinishExecute :bSuccess true))))
     %s))""" % FINISH_FAIL),
 
     O(node("BTD_HasAttackToken"), "PerformConditionCheckAI", """(fn PerformConditionCheckAI (OwnerController ControlledPawn)
@@ -650,6 +715,9 @@ NODE_JOBS = [
         (Class|AICBandit|SetLastSeenTime :self C :LastSeenTime (Utilities|Time|GetGameTimeinSeconds))
         (AI|Components|Blackboard|SetValueasVector :self bbc :KeyName "LastKnownLocation" :VectorValue (Transformation|GetActorLocation :self tch))
         (else
+          (if (Class|AICBandit|PlayerInBush :self C :P tch)
+            (AI|Components|Blackboard|SetValueasBool :self bbc :KeyName "TargetVisible" :BoolValue true)
+            (return))
           (if (> (- (Utilities|Time|GetGameTimeinSeconds) (Class|AICBandit|GetLastSeenTime :self C)) T.BanditMaxAge)
             (Class|AICBandit|SetAlert :self C :NewState 4)))))
     (:CastFailed
@@ -672,6 +740,24 @@ NODE_JOBS = [
   (if (and (== alert 4) (> (Utilities|Time|GetGameTimeinSeconds) (Class|AICBandit|GetSearchEndTime :self C)))
     (Class|AICBandit|SetAlert :self C :NewState 5)
     (return))
+  (if (and (!= alert 3) (!= alert 6))
+    (bind pp (Game|GetPlayerPawn :PlayerIndex 0))
+    (if (< (Math|Vector|Distance(Vector) (Transformation|GetActorLocation :self b) (Transformation|GetActorLocation :self pp))
+           T.BanditBushDetectRange)
+      (if (Class|AICBandit|PlayerInBush :self C :P pp)
+        (Class|AICBandit|SpotInBush :self C :P pp)
+        (return))))
+  ; not yet sure (not in Combat): a player in a bush is not seen, even if this bandit glimpsed them going in.
+  ; It goes to where it last saw them, in the bush (Suspicious -> Investigate), and finds them within
+  ; BanditBushDetectRange. A bandit already in Combat keeps the player (CheckTarget).
+  (if (and (!= alert 3) (!= alert 6))
+    (if (AI|Components|Blackboard|GetValueasBool :self bbc :KeyName "TargetVisible")
+      (bind pl (Game|GetPlayerPawn :PlayerIndex 0))
+      (if (== (AI|Components|Blackboard|GetValueasObject :self bbc :KeyName "TargetActor") pl)
+        (if (Class|AICBandit|PlayerInBush :self C :P pl)
+          (AI|Components|Blackboard|SetValueasBool :self bbc :KeyName "TargetVisible" :BoolValue false)
+          (AI|Components|Blackboard|SetValueasVector :self bbc :KeyName "LastKnownLocation" :VectorValue (Transformation|GetActorLocation :self pl))
+          (return)))))
   (if (== alert 3)
     (CallFunction|CheckTarget :C C))
   ; sight events only fire when sight is GAINED or LOST: a bandit that already saw the player when an alarm
