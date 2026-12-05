@@ -1,4 +1,4 @@
-"""Layer 3a - Enhanced Input assets and the shared character AnimBP. Steps: input abp montages."""
+"""Layer 3a - Enhanced Input assets and the shared character AnimBP. Steps: input abp wire montages throw upper."""
 import importlib
 import json
 import sys
@@ -145,7 +145,176 @@ def step_montages():
         print("montage", name, r)
 
 
-STEPS = {"input": step_input, "abp": step_abp, "wire": step_abp_wire, "montages": step_montages}
+# ----------------------------------------------------------------------------- throw (RMB)
+# No throw clip ships with the project, so AS_Throw is authored here: a copy of MM_Idle whose spine and right
+# arm are re-keyed. Each key pose gives the upper arm and forearm a target direction in component space
+# (Manny faces +Y, his right side is -X, up is +Z) and the spine a twist (about Z) and lean (about X).
+# Between key poses the directions are blended with smoothstep; the first and last pose are the idle itself.
+THROW_KEYS = [  # (time s, spine twist deg, spine lean deg, upper-arm dir, forearm dir); None = as in idle
+    (0.00, 0.0, 0.0, None, None),
+    (0.22, 28.0, -6.0, (-0.60, -0.40, 0.55), (0.05, -0.35, 1.0)),    # wind-up: arm back, hand above the head
+    (0.36, -22.0, 10.0, (-0.30, 0.80, 0.50), (-0.05, 1.0, 0.25)),    # release: arm whips forward, high
+    (0.52, -30.0, 14.0, (-0.10, 0.80, -0.45), (0.10, 0.75, -0.65)),  # follow-through: forward and down
+    (0.80, 0.0, 0.0, None, None),
+]
+THROW_LEN = 0.80
+
+
+def _qmul(a, b):
+    ax, ay, az, aw = a
+    bx, by, bz, bw = b
+    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+            aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
+
+
+def _qinv(q):
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def _qrot(q, v):
+    p = _qmul(_qmul(q, (v[0], v[1], v[2], 0.0)), _qinv(q))
+    return (p[0], p[1], p[2])
+
+
+def _qaxis(axis, deg):
+    import math
+    s = math.sin(math.radians(deg) / 2.0)
+    return (axis[0] * s, axis[1] * s, axis[2] * s, math.cos(math.radians(deg) / 2.0))
+
+
+def _norm(v):
+    import math
+    n = math.sqrt(sum(c * c for c in v)) or 1.0
+    return (v[0] / n, v[1] / n, v[2] / n)
+
+
+def _qbetween(a, b):
+    import math
+    a, b = _norm(a), _norm(b)
+    d = sum(x * y for x, y in zip(a, b))
+    if d > 0.99999:
+        return (0.0, 0.0, 0.0, 1.0)
+    c = (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    if d < -0.99999:
+        return (0.0, 0.0, 1.0, 0.0)
+    q = (c[0], c[1], c[2], 1.0 + d)
+    n = math.sqrt(sum(x * x for x in q))
+    return tuple(x / n for x in q)
+
+
+def _throw_pose(t):
+    """Key-pose values at time t: (twist, lean, upper dir or None, fore dir or None, the two keys, alpha)."""
+    for k0, k1 in zip(THROW_KEYS, THROW_KEYS[1:]):
+        if k0[0] <= t <= k1[0]:
+            a = (t - k0[0]) / (k1[0] - k0[0])
+            return k0, k1, a * a * (3.0 - 2.0 * a)
+    return THROW_KEYS[-1], THROW_KEYS[-1], 0.0
+
+
+def step_throw():
+    """AS_Throw (re-keyed copy of MM_Idle) + AM_Throw on the UpperBody slot, played to THROW_LEN."""
+    # Updated in place on later runs: deleting AS_Throw / AM_Throw would leave BP_Player's PlayAnimMontage node
+    # and the montage pointing at a dead asset (the throw then silently does not play).
+    EAL = unreal.EditorAssetLibrary
+    src, dst = SEQ + "MM_Idle", ANIM + "/AS_Throw"
+    if not EAL.does_asset_exist(dst):
+        EAL.duplicate_asset(src, dst)
+    seq = hmlib.load(dst)
+    idle = hmlib.load(src)       # source poses always come from MM_Idle, so re-running does not stack edits
+    chain = ["root", "pelvis", "spine_01", "spine_02", "spine_03", "clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"]
+    edit = ("spine_01", "spine_02", "spine_03", "upperarm_r", "lowerarm_r")
+    frames = unreal.AnimSequenceService.get_animation_frame_count(dst)
+    keys = {b: ([], [], []) for b in edit}
+    for f in range(frames):
+        t = f / 30.0
+        loc = {}
+        for b in chain:
+            tr = unreal.AnimationLibrary.get_bone_pose_for_frame(idle, b, f, False)
+            q = tr.rotation
+            loc[b] = [(q.x, q.y, q.z, q.w), (tr.translation.x, tr.translation.y, tr.translation.z), tr.scale3d]
+        k0, k1, a = _throw_pose(t) if t <= THROW_LEN else (THROW_KEYS[-1], THROW_KEYS[-1], 0.0)
+        twist = k0[1] + (k1[1] - k0[1]) * a
+        lean = k0[2] + (k1[2] - k0[2]) * a
+        comp = {}
+        parent = ((0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0))
+        for b in chain:
+            lr, lp, _s = loc[b]
+            pr, pp = parent
+            cr = _qmul(pr, lr)
+            cp = tuple(x + y for x, y in zip(pp, _qrot(pr, lp)))
+            if b in ("spine_01", "spine_02", "spine_03"):   # spread the twist and lean over three bones
+                d = _qmul(_qaxis((0.0, 0.0, 1.0), twist / 3.0), _qaxis((1.0, 0.0, 0.0), -lean / 3.0))
+                cr = _qmul(d, cr)
+            elif b in ("upperarm_r", "lowerarm_r"):
+                child = "lowerarm_r" if b == "upperarm_r" else "hand_r"
+                cur = _norm(_qrot(cr, loc[child][1]))       # this bone's direction now (towards its child)
+                i = 3 if b == "upperarm_r" else 4
+                d0 = _norm(k0[i]) if k0[i] else cur
+                d1 = _norm(k1[i]) if k1[i] else cur
+                want = _norm(tuple(x + (y - x) * a for x, y in zip(d0, d1)))
+                cr = _qmul(_qbetween(cur, want), cr)
+            if b in edit:
+                nl = _qmul(_qinv(pr), cr)
+                keys[b][0].append(unreal.Vector(*lp))
+                keys[b][1].append(unreal.Quat(*nl))
+                keys[b][2].append(loc[b][2])
+            comp[b] = (cr, cp)
+            parent = (cr, cp)
+    ctrl = seq.get_editor_property("controller")
+    ctrl.open_bracket(unreal.Text("AS_Throw keys"), False)
+    for b in edit:
+        ctrl.set_bone_track_keys(b, keys[b][0], keys[b][1], keys[b][2], False)
+    ctrl.close_bracket(False)
+    hmlib.save(dst)
+    for t in (0.0, 0.22, 0.36, 0.52):
+        tr = unreal.AnimSequenceService.get_bone_transform_at_time(dst, "hand_r", t, True)
+        tr = tr[1] if isinstance(tr, tuple) else tr
+        print("AS_Throw hand_r t=%.2f (%.0f, %.0f, %.0f)" % (t, tr.translation.x, tr.translation.y, tr.translation.z))
+    AM = unreal.AnimMontageService
+    mpath = ANIM + "/AM_Throw"
+    if not EAL.does_asset_exist(mpath):
+        print("montage", AM.create_montage_from_animation(dst, ANIM, "AM_Throw"))
+    print("slot", AM.set_slot_name(mpath, 0, "UpperBody"))   # the bare slot name, as the ABP slot node uses it
+    print("end", AM.set_segment_end_position(mpath, 0, 0, THROW_LEN))
+    AM.set_blend_in(mpath, 0.08)
+    AM.set_blend_out(mpath, 0.2)
+    print("AM_Throw", AM.get_montage_length(mpath), [str(s) for s in AM.get_all_used_slot_names(mpath)])
+    hmlib.save(mpath)
+
+
+def step_upper():
+    """ABP_Hollow: Locomotion -> cache; DefaultSlot (full body) -> Layered blend per bone (spine_01 and up)
+    with an UpperBody slot -> Output. The throw plays on UpperBody, so the legs keep walking or running."""
+    AG = unreal.AnimGraphService
+    path = ANIM + "/ABP_Hollow"
+    g = "AnimGraph"
+    sm_id = None
+    for m in AG.list_state_machines(path):
+        if m.machine_name.startswith("Locomotion"):
+            sm_id = getattr(m, "node_id", None) or getattr(m, "node_guid", None)
+    for n in hmlib.nodes_of(path, g):
+        if any(k in n.node_type for k in ("Slot", "LayeredBoneBlend", "SaveCachedPose", "UseCachedPose")):
+            unreal.BlueprintService.delete_node(path, g, n.node_id)
+    save = AG.add_save_cached_pose(path, g, "Loco", -450.0, 0.0)
+    use1 = AG.add_use_cached_pose(path, g, "Loco", -350.0, -150.0)
+    use2 = AG.add_use_cached_pose(path, g, "Loco", -350.0, 150.0)
+    full = AG.add_slot_node(path, g, "DefaultSlot", -150.0, -150.0)
+    upper = AG.add_slot_node(path, g, "UpperBody", -150.0, 150.0)
+    lb = AG.add_layered_blend(path, g, 100.0, 0.0)
+    print("sm->cache", AG.connect_anim_nodes(path, g, sm_id, "Pose", save, "Pose"))
+    print("use1->full", AG.connect_anim_nodes(path, g, use1, "Pose", full, "Source"))
+    print("use2->upper", AG.connect_anim_nodes(path, g, use2, "Pose", upper, "Source"))
+    print("full->base", AG.connect_anim_nodes(path, g, full, "Pose", lb, "BasePose"))
+    print("upper->blend", AG.connect_anim_nodes(path, g, upper, "Pose", lb, "BlendPoses_0"))
+    print("lb->out", AG.connect_to_output_pose(path, g, lb, "Pose"))
+    # the filter lives in the node's inner struct: "Node" takes it, "LayerSetup" / "Node.LayerSetup" do not
+    print("filter", unreal.BlueprintService.configure_node(
+        path, g, lb, "Node", '(LayerSetup=((BranchFilters=((BoneName="spine_01",BlendDepth=0)))))'))
+    hmlib.compile_bp(path)
+
+
+STEPS = {"input": step_input, "abp": step_abp, "wire": step_abp_wire, "montages": step_montages,
+         "throw": step_throw, "upper": step_upper}
 
 
 def main():

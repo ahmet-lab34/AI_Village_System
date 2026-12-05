@@ -124,13 +124,15 @@ BASE_FUNCS = (("OnSetup", (), ()), ("OnTick", (("Dt", "float"),), ()),
               ("ApplyTint", (), ()), ("SetRunning", (("Run", "bool"),), ()),
               ("ReceiveCommand", (("Cmd", "int"),), ()), ("OnDealtDamage", (("Target", "Actor"),), ()),
               ("HealBy", (("Amount", "float"),), ()), ("EmitNoise", (("Tag", "name"), ("Range", "float")), ()),
-              ("HPRatio", (), (("Ratio", "float"),)))
+              ("HPRatio", (), (("Ratio", "float"),)), ("SetSpeedScale", (("Scale", "float"),), ()),
+              ("ShowHPBar", (("Seconds", "float"),), ()), ("UpdateHPBar", (), ()), ("CheckSeesPlayer", (), ()), ("SetupHPBar", (), ()))
 
 
 def sig_base():
     for n, t, d in (("HP", "float", "100.0"), ("MaxHP", "float", "100.0"), ("bDead", "bool", "false"),
                     ("Team", "int", "2"), ("WalkSpeed", "float", "200.0"), ("RunSpeed", "float", "450.0"),
-                    ("HomeLocation", "FVector", "")):
+                    ("HomeLocation", "FVector", ""), ("bRunning", "bool", "false"), ("SpeedScale", "float", "1.0"),
+                    ("HPBarUntil", "float", "0.0"), ("NextHPCheck", "float", "0.0")):
         hmlib.var(BASE, n, t, d)
     hmlib.var(BASE, "DisplayName", "text", "", editable=True, category="Default")
     hmlib.var(BASE, "SpeakerId", "name", "Villager", editable=True, category="Default")
@@ -139,6 +141,8 @@ def sig_base():
     hmlib.var(BASE, "Tuning", "PDA_AITuning_C", DA)
     hmlib.comp(BASE, "BPC_Barker_C", "Barker")
     hmlib.comp(BASE, "NavigationInvokerComponent", "Invoker")
+    # health bar over enemies (Team 1), shown while they see the player and for a while after a hit
+    hmlib.comp(BASE, "WidgetComponent", "HPBarWidget")
     for f, ins, outs in BASE_FUNCS:
         hmlib.func(BASE, f, ins, outs, strict=True)
     hmlib.compile_bp(BASE, quiet=True)
@@ -146,7 +150,7 @@ def sig_base():
 
 PLAYER_FUNCS = (("InMove", (("Value", "FVector2D"),), ()), ("InLook", (("Value", "FVector2D"),), ()),
                 ("InJump", (), ()), ("InSprint", (("On", "bool"),), ()), ("InAttack", (), ()),
-                ("InBolt", (), ()), ("InInteract", (), ()), ("InCmd", (("Cmd", "int"),), ()),
+                ("InBolt", (), ()), ("ReleaseBolt", (), ()), ("InInteract", (), ()), ("InCmd", (("Cmd", "int"),), ()),
                 ("InTimeSkip", (), ()), ("InUI", (("Code", "int"),), ()),
                 ("ShowSubtitle", (("Speaker", "text"), ("Color", "FLinearColor"), ("Line", "text"),
                                   ("Opacity", "float")), ()),
@@ -159,7 +163,7 @@ def sig_player():
     hmlib.comp(PLAYER, "CameraComponent", "FollowCamera", "CameraBoom")
     for n, t, d in (("Gold", "int", "120"), ("RookCmd", "int", "0"), ("NextAttack", "float", "0.0"),
                     ("NextBolt", "float", "0.0"), ("bShopOpen", "bool", "false"), ("PromptMsg", "text", ""),
-                    ("AimRot", "FRotator", "")):
+                    ("AimRot", "FRotator", ""), ("OffRoadTime", "float", "0.0")):
         hmlib.var(PLAYER, n, t, d)
     hmlib.var(PLAYER, "HUD", "WBP_HUD_C")
     hmlib.var(PLAYER, "CurrentTarget", "Actor")
@@ -207,7 +211,27 @@ def sig_misc():
         hmlib.compile_bp(p, quiet=True)
 
 
-SIGS = [sig_barker, sig_hud_vars, sig_base, sig_player, sig_hud_funcs, sig_misc]
+def enemy_hp_widget():
+    """WBP_EnemyHP: one progress bar; BP_HMCharacter's HPBarWidget shows it over enemies (screen space)."""
+    w = UI + "/WBP_EnemyHP"
+    hmlib.create_bp(w, "", kind="widget")
+    WS = unreal.WidgetService
+    if not WS.widget_exists(w, "Bar"):
+        r = WS.add_component(w, "ProgressBar", "Bar", "")
+        if not r.success:
+            print("  !! add Bar", r.error_message)
+    for k, v in (("Percent", "1.0"), ("FillColorAndOpacity", "(R=0.85,G=0.1,B=0.08,A=1)")):
+        if not WS.set_property(w, "Bar", k, v):
+            print("  !! set Bar", k, v)
+    hmlib.func(w, "SetRatio", [("R", "float")], strict=True)
+    hmlib.compile_bp(w, quiet=True)
+    hmlib.wipe(w, "SetRatio")
+    write(w, "SetRatio", """(fn SetRatio (R)
+  (Progress|SetPercent :self @WBP_EnemyHP:Bar :InPercent R))""")
+    hmlib.compile_bp(w)
+
+
+SIGS = [enemy_hp_widget, sig_barker, sig_hud_vars, sig_base, sig_player, sig_hud_funcs, sig_misc]
 
 
 # ----------------------------------------------------------------------------- barker
@@ -297,6 +321,11 @@ def char_defaults():
     sk = hmlib.load("/MoverExamples/Characters/Mannequins/Meshes/SKM_Manny_Simple")
     mi = hmlib.load("/Game/Hollowmere/Materials/MI_Char_Villager")
     hmlib.cdo_comp(bp, "mesh", override_materials=[mi] * len(sk.get_editor_property("materials")))
+    hmlib.cprop(bp, "HPBarWidget", "WidgetClass", UI + "/WBP_EnemyHP.WBP_EnemyHP_C")
+    hmlib.cprop(bp, "HPBarWidget", "Space", "Screen")
+    hmlib.cprop(bp, "HPBarWidget", "DrawSize", "(X=110,Y=12)")
+    hmlib.cprop(bp, "HPBarWidget", "RelativeLocation", "(X=0,Y=0,Z=118)")
+    hmlib.collision(bp, "HPBarWidget", "NoCollision")
     hmlib.cprop(bp, "Invoker", "TileGenerationRadius", "3000.0")
     hmlib.cprop(bp, "Invoker", "TileRemovalRadius", "5000.0")
     hmlib.set_cdo(bp, "bUseControllerRotationYaw", "False")
@@ -311,9 +340,11 @@ CHAR_JOBS = [
   (Class|BPCBarker|Setup :self @Barker :Speaker @SpeakerId :Display @DisplayName :Color @BodyColor :Cooldown 0.0)
   (CallFunction|ApplyTint)
   (CallFunction|SetRunning :Run false)
+  (CallFunction|SetupHPBar)
   (CallFunction|OnSetup))
 
 (event EventTick (DeltaSeconds)
+  (CallFunction|UpdateHPBar)
   (if (not @bDead)
     (CallFunction|OnTick :Dt DeltaSeconds)))
 
@@ -336,6 +367,7 @@ CHAR_JOBS = [
   (AI|Perception|ReportDamageEvent :DamagedActor self :Instigator Causer :DamageAmount dmg :EventLocation here :HitLocation here)
   (CallFunction|EmitNoise :Tag "Combat" :Range T.CombatNoiseRange)
   (CallFunction|OnHurt :Damage dmg :Causer Causer)
+  (CallFunction|ShowHPBar :Seconds T.EnemyHPBarTime)
   (if (<= @HP 0.0)
     (CallFunction|Die :Killer Causer))
   (bind cc (Utilities|Casting|CastToBP_HMCharacter :Object Causer)
@@ -397,8 +429,65 @@ CHAR_JOBS = [
   (return (/ @HP (Math|Float|Max(Float) @MaxHP 1.0))))"""),
 
     F(BASE, "SetRunning", """(fn SetRunning (Run)
+  (set! bRunning Run)
+  (bind base (select Run @RunSpeed @WalkSpeed))
   (Class|CharacterMovementComponent|SetMaxWalkSpeed :self @Character:CharacterMovement
-     :MaxWalkSpeed (select Run @RunSpeed @WalkSpeed)))"""),
+     :MaxWalkSpeed (* base @SpeedScale)))"""),
+
+    # speed multiplier on top of walk / run (the player's off-road factor); re-applies the current gait
+    F(BASE, "SetSpeedScale", """(fn SetSpeedScale (Scale)
+  (if (== Scale @SpeedScale)
+    (return))
+  (set! SpeedScale Scale)
+  (CallFunction|SetRunning :Run @bRunning))"""),
+
+    # Placed level instances keep the component defaults they were saved with (debug.md: the shop board),
+    # so the bar is configured here at runtime instead of relying on the component template alone.
+    F(BASE, "SetupHPBar", """(fn SetupHPBar ()
+  (Rendering|SetVisibility :self @HPBarWidget :bNewVisibility false)
+  (if (!= @Team 1)
+    (return))
+  (UserInterface|SetWidgetSpace :self @HPBarWidget :NewSpace "Screen")
+  (UserInterface|SetDrawSize :self @HPBarWidget :Size (Math|Vector2D|MakeVector2D 110.0 12.0))
+  (Transformation|SetRelativeLocation :self @HPBarWidget :NewLocation (Math|Vector|MakeVector 0.0 0.0 118.0))
+  (bind wd (UserInterface|CreateWidget :Class "/Game/Hollowmere/UI/WBP_EnemyHP.WBP_EnemyHP_C" :OwningPlayer (Game|GetPlayerController :PlayerIndex 0)))
+  (UserInterface|SetWidget :self @HPBarWidget :Widget wd))"""),
+
+    F(BASE, "ShowHPBar", """(fn ShowHPBar (Seconds)
+  (bind now (Utilities|Time|GetGameTimeinSeconds))
+  (set! HPBarUntil (Math|Float|Max(Float) @HPBarUntil (+ now Seconds))))"""),
+
+    # enemies only (Team 1): every 0.25 s check sight, then show the bar while HPBarUntil is ahead
+    F(BASE, "UpdateHPBar", """(fn UpdateHPBar ()
+  (if (!= @Team 1)
+    (return))
+  (bind now (Utilities|Time|GetGameTimeinSeconds))
+  (if (>= now @NextHPCheck)
+    (set! NextHPCheck (+ now 0.25))
+    (CallFunction|CheckSeesPlayer))
+  (bind vis (and (not @bDead) (< now @HPBarUntil)))
+  (Rendering|SetVisibility :self @HPBarWidget :bNewVisibility vis)
+  (if (not vis)
+    (return))
+  (bind ratio (CallFunction|HPRatio))
+  (bind w (UserInterface|GetUserWidgetObject :self @HPBarWidget))
+  (bind hw (Utilities|Casting|CastToWBP_EnemyHP :Object w)
+    (:then
+      (Class|WBPEnemyHP|SetRatio :self hw :R ratio))
+    (:CastFailed)))"""),
+
+    # "sees me": the player is among the actors this pawn's AI controller currently perceives by sight
+    F(BASE, "CheckSeesPlayer", """(fn CheckSeesPlayer ()
+  (if @bDead
+    (return))
+  (bind player (Game|GetPlayerCharacter :PlayerIndex 0))
+  (bind ai (Utilities|Casting|CastToAIController :Object (Pawn|GetController))
+    (:then
+      (bind pc (AI|Perception|GetAIPerceptionComponent :self ai))
+      (bind seen (AI|Perception|GetCurrentlyPerceivedActors :self pc :SenseToUse "/Script/AIModule.AISense_Sight"))
+      (if (Utilities|Array|ContainsItem seen player)
+        (CallFunction|ShowHPBar :Seconds T.EnemyHPBarTime)))
+    (:CastFailed)))"""),
 
     F(BASE, "HealBy", """(fn HealBy (Amount)
   (set! HP (Math|Float|Min(Float) (+ @HP Amount) @MaxHP)))"""),
@@ -443,6 +532,21 @@ PLAYER_JOBS = [
   (set! HUD (UserInterface|CreateWidget :Class "/Game/Hollowmere/UI/WBP_HUD.WBP_HUD_C" :OwningPlayer pc))
   (UserInterface|Viewport|AddtoViewport :self @HUD :ZOrder 0)
   (Class|WBPHUD|Init :self @HUD :P self))""" % (DT_ITEMS, TOD_C)),
+
+    # half speed (PlayerOffRoadFactor) unless standing on a road piece; kept while in the air. 0.3 s of grace
+    # off the road, so the few spots where the ground pokes through a road piece do not make the player stutter
+    O(PLAYER, "OnTick", """(fn OnTick (Dt)
+  (if (Movement|IsFalling :self @Character:CharacterMovement)
+    (return))
+  (bind ba (Pawn|GetMovementBaseActor :Pawn self))
+  (bind road (Utilities|Casting|CastToBP_RoadSegment :Object ba)
+    (:then
+      (set! OffRoadTime 0.0)
+      (CallFunction|SetSpeedScale :Scale 1.0))
+    (:CastFailed
+      (set! OffRoadTime (+ @OffRoadTime Dt))
+      (if (> @OffRoadTime 0.3)
+        (CallFunction|SetSpeedScale :Scale T.PlayerOffRoadFactor)))))"""),
 
     F(PLAYER, "InMove", """(fn InMove (Value)
   (if (or @bDead @bShopOpen)
@@ -495,6 +599,15 @@ PLAYER_JOBS = [
   (if (< now @NextBolt)
     (return))
   (set! NextBolt (+ now T.PlayerBoltCooldown))
+  (bind rot (Pawn|GetControlRotation :self (Pawn|GetController)))
+  (Transformation|SetActorRotation :NewRotation (Math|Rotator|MakeRotator :Roll 0.0 :Pitch 0.0 :Yaw (.yaw rot)))
+  (Animation|PlayAnimMontage :AnimMontage "/Game/Hollowmere/Anim/AM_Throw.AM_Throw" :InPlayRate 1.5)
+  (Utilities|Time|SetTimerbyFunctionName :Object self :FunctionName "ReleaseBolt" :Time 0.22 :bLooping false))"""),
+
+    # AM_Throw at 1.5x releases at 0.36 / 1.5 = 0.24 s; aim is read here so it follows the camera
+    F(PLAYER, "ReleaseBolt", """(fn ReleaseBolt ()
+  (if (or @bDead @bShopOpen)
+    (return))
   (bind rot (Pawn|GetControlRotation :self (Pawn|GetController)))
   (bind yawRot (Math|Rotator|MakeRotator :Roll 0.0 :Pitch 0.0 :Yaw (.yaw rot)))
   (Transformation|SetActorRotation :NewRotation yawRot)

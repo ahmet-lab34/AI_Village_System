@@ -37,7 +37,9 @@ DGD727 · Week 10 · Lab Task 07 · Unreal Engine 5.8 · built with an agent thr
 
 **Navigation.**
 - `NavigationSystemV1.bGenerateNavigationOnlyAroundNavigationInvokers = true`, RecastNavMesh `RuntimeGeneration = Dynamic`. One NavMeshBoundsVolume covers the valley; tiles are only built around actors that carry a **NavigationInvokerComponent** (every AI pawn: generation radius 30 m, removal radius 50 m).
-- Roads are `BP_RoadSegment` actors carrying a NavModifierComponent with **NavArea_Road** (cost 0.5). Grass is NavArea_Default (cost 1.0), so AI prefer roads.
+- Roads are `BP_RoadSegment` actors carrying a NavModifierComponent with **NavArea_Road** (cost 0.5). Grass is NavArea_Default (cost 1.0).
+- Villagers, Mira and Rook path with **`NQF_PreferRoad`** (their AIControllers' default navigation filter): grass costs **8** per metre, road **1** (`NavOffRoadCost` / `NavRoadCost`, written into the filter by `04_world_bps.py filter`). Both costs are at least 1, so the A* heuristic stays admissible; NavArea_Road's 0.5 alone barely changed the paths. Measured on the village → farm walk: 18 % of the path on road without the filter, 47 % with it. Bandits and the Warden keep the plain costs, so they chase the player directly.
+- **Player:** half speed (`PlayerOffRoadFactor` 0.5, walk and sprint) while not standing on a road piece. After 0.3 s off the road, so the few spots where the ground pokes through a road piece don't make the player stutter.
 - River: NavArea_Null modifier over the water, so the bridge is the only crossing for AI; steep banks block the player.
 - **Nav Link:** `NavLinkProxy` "OldWall_Drop" — a one-way 2.5 m drop from the Old Wall ledge down to the forest road. Road patrol B's route goes up the ramp, along the wall and to a waypoint below the front edge, so the shortest path is the drop and the AI really uses it.
 - Doors, the bridge and the shop counter have `BP_NoStandZone` boxes. EQS spot queries filter them out, so Rook never parks in a doorway or on the bridge.
@@ -166,6 +168,7 @@ Camp: 5 bandits (4 melee + 1 archer). Forest road: 2 road patrols. Total 7.
 **Archetype: Boss** (`BP_Warden`, `AIC_Warden` with **StateTreeAIComponent**, `ST_Warden`, global task `STT_WardenBrain`).
 
 - In the ruins arena. The **gate closes** when the player enters (`BP_BossArena`), the **boss HP bar** appears at the top of the HUD.
+- **Enemy health bars (all enemies, Team 1):** a small red bar (`WBP_EnemyHP`, screen-space widget component on `BP_HMCharacter`) over the enemy while it sees the player (the player is among its AI perception's currently perceived actors by sight, checked every 0.25 s) and for `EnemyHPBarTime` (4 s) after it is hit or last saw the player.
 - HP 600. **Phases:** 1 = 100–60 %, 2 = 60–30 %, 3 = 30–0 %.
 
 | Attack | What happens | When | Cooldown |
@@ -229,6 +232,9 @@ Camp: 5 bandits (4 melee + 1 archer). Forest road: 2 road patrols. Total 7.
 | Boss | ThrowMinRange / ThrowDamage / ThrowCooldown | 800 / 15 / 5 |
 | Boss | SummonCount / EnrageSpeedMultiplier / WalkSpeed / RewardGold | 2 / 1.25 / 300 / 250 |
 | Player | HP / MeleeDamage / MeleeRange / BoltDamage / BoltCooldown / CombatNoiseRange | 100 / 20 / 200 / 15 / 0.6 / 2500 |
+| Player | OffRoadFactor | 0.5 |
+| Enemies | EnemyHPBarTime (s a health bar stays after a hit or after the enemy last saw the player) | 4 |
+| Villagers / Mira / Rook | NavOffRoadCost / NavRoadCost (NQF_PreferRoad) | 8 / 1 |
 
 ## 9. Build order (one layer at a time, test after each)
 
@@ -266,7 +272,7 @@ What changed while building, and why. Every change has a debug.md entry or a rea
 | Warden | — | While dormant the brain writes neutral inputs (`DistM` 99, ready flags 0); the dormant Warden takes no damage and turns to watch the player approach | Stale inputs from the last fight (debug.md 21); no cheese from outside the arena |
 | Warden | Summon 2 bandits | 1 melee bandit + 1 archer (`SummonCount` 2) at two summon spots; they fight the player and stay after the Warden dies; a reset removes them | A mixed pair forces the player to move |
 | Arena | Gate closes, opens on death | `BP_BossArena` checks every 0.2 s: the fight starts within 26 m (height difference < 8 m); it **resets** when the player dies or goes beyond 32 m (full HP, phase 1, dormant, gate open); the death opens the gate and pays the reward | A fair retry instead of a half-dead boss |
-| Data | Numbers in DA_AITuning | 117 fields (ShopCommuteLead added later). 8 were added at the end (Rook/Boss sight radii and angles, bandit flee distances) so that **every** asset-held number is in DA_AITuning and `sync_tuning.py` can check it | The last literals in the build scripts |
+| Data | Numbers in DA_AITuning | 121 fields (ShopCommuteLead, PlayerOffRoadFactor, EnemyHPBarTime, NavOffRoadCost and NavRoadCost added later). 8 were added at the end (Rook/Boss sight radii and angles, bandit flee distances) so that **every** asset-held number is in DA_AITuning and `sync_tuning.py` can check it | The last literals in the build scripts |
 | World | Lamps light the village at night | The lamp head and light now sit on the 3 m post | The scaled post was the Blueprint's root and lifted them to 9 m (debug.md tooling table) |
 
 **Known limits (kept on purpose):**
@@ -284,7 +290,7 @@ What changed while building, and why. Every change has a debug.md entry or a rea
 | AIPerception | `AIC_Bandit` sight + hearing + damage, `AIC_Villager` hearing, `AIC_Rook` sight, `AIC_Warden` sight |
 | ≥ 2 Smart Object types | 5 definitions (above); the six villagers claim, use and release them through the 12-minute day |
 | Gameplay tags | 69: `AI.State.*` 7, `AI.Villager.*` 5, `AI.Rook.*` 5, `AI.Boss.*` 5 (Phase1–3, Stunned, Enraged), `Bark.*` 40, `Noise.*` 2, `SO.*` 5 |
-| Data | `DA_AITuning` (117 fields), `DT_Barks` (54 lines, 5 speakers), `DT_Items` (8 items + the locked Warden's Ember); `sync_tuning.py` keeps perception and EQS in step with DA_AITuning |
+| Data | `DA_AITuning` (121 fields), `DT_Barks` (54 lines, 5 speakers), `DT_Items` (8 items + the locked Warden's Ember); `sync_tuning.py` keeps perception and EQS in step with DA_AITuning |
 
 ### 10.3 DA_AITuning values as built
 
@@ -299,4 +305,4 @@ Distances in cm, times in seconds (hours where the name says Hour), percentages 
 | Rook | RookFollowMin 250 · RookFollowMax 500 · RookFollowRequery 0.5 · RookSprintDistance 1200 · RookTeleportDistance 4000 · RookTeleportBehindCamera 700 · RookWalkSpeed 450 · RookSprintSpeed 750 · RookAssistMin 300 · RookAssistMax 600 · RookAttackDamage 8 · RookAttackCooldown 1.5 · RookHealThreshold 0.3 · RookHealCooldown 60 · RookHealAmount 40 · RookStepAsideTrigger 150 · RookStepAsideDistance 250 · RookBarkCooldown 6 · RookSightRadius 2500 · RookLoseSightRadius 3000 · RookHalfAngle 75 |
 | Bandit | BanditSightRadius 1500 · BanditLoseSightRadius 2000 · BanditHalfAngle 70 · BanditHearingRange 2000 · BanditMaxAge 5 · BanditSuspiciousTime 2 · BanditSearchTime 20 · BanditSearchRadius 800 · BanditMaxMeleeTokens 2 · BanditMeleeRange 180 · BanditMeleeDamage 10 · BanditMeleeCooldown 1.2 · BanditCircleMin 400 · BanditCircleMax 700 · BanditCoverRadius 1000 · BanditCoverHoldTime 3 · ArcherMin 1000 · ArcherMax 1500 · ArrowDamage 8 · ArcherFireInterval 2 · ArrowSpeed 2500 · AlertNoiseRange 2000 · RetreatHealthPct 0.2 · RetreatAllyRadius 1000 · BanditHP 60 · ArcherHP 40 · BanditPatrolSpeed 200 · BanditCombatSpeed 450 · BanditFleeMin 1000 · BanditFleeMax 2000 |
 | Boss | BossHP 600 · BossPhase2Pct 0.6 · BossPhase3Pct 0.3 · SlamRadius 400 · SlamTelegraph 0.8 · SlamDamage 25 · SlamCooldown 4 · ChargeSpeed 1400 · ChargeTelegraph 0.6 · ChargeMaxTime 2 · ChargeDamage 20 · StunTime 2 · VulnerableMultiplier 2 · ChargeCooldown 7 · ThrowMinRange 800 · ThrowDamage 15 · ThrowCooldown 5 · SummonCount 2 · EnrageSpeedMultiplier 1.25 · BossWalkSpeed 300 · BossRewardGold 250 · BossSightRadius 3500 · BossLoseSightRadius 4000 · BossHalfAngle 70 |
-| Player | PlayerHP 100 · PlayerWalkSpeed 500 · PlayerSprintSpeed 2250 (3x the first 750, on the user's request) · PlayerMeleeDamage 20 · PlayerMeleeRange 200 · PlayerMeleeCooldown 0.5 · PlayerBoltDamage 15 · PlayerBoltCooldown 0.6 · CombatNoiseRange 2500 |
+| Player | PlayerHP 100 · PlayerWalkSpeed 500 · PlayerSprintSpeed 2250 (3x the first 750, on the user's request) · PlayerMeleeDamage 20 · PlayerMeleeRange 200 · PlayerMeleeCooldown 0.5 · PlayerBoltDamage 15 · PlayerBoltCooldown 0.6 · CombatNoiseRange 2500 · PlayerOffRoadFactor 0.5 |

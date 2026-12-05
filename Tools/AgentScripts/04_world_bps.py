@@ -1,4 +1,4 @@
-"""Layer 2c - world Blueprints: NavArea_Road, BP_RoadSegment, BP_NoStandZone, BP_Lamp, BP_TimeOfDay.
+"""Layer 2c - world Blueprints: NavArea_Road, NQF_PreferRoad, BP_RoadSegment, BP_NoStandZone, BP_Lamp, BP_TimeOfDay.
 Graphs are written with the engine graph DSL (dsl.py). Run inside the editor; idempotent."""
 import importlib
 import json
@@ -31,6 +31,26 @@ def nav_area():
     hmlib.set_cdo(bp, "DrawColor", "(B=40,G=110,R=170,A=255)")
     hmlib.compile_bp(bp, quiet=True)
     print("NavArea_Road DefaultCost =", BS.get_property(bp, "DefaultCost"))
+
+
+def prefer_road_filter():
+    """NQF_PreferRoad: grass (NavArea_Default) costs NavOffRoadCost per metre, roads NavRoadCost, so villagers,
+    Mira and Rook take the road unless the detour is more than NavOffRoadCost times longer. Both costs are >= 1,
+    which keeps the A* heuristic admissible (NavArea_Road's own 0.5 is below 1, so on its own it did little)."""
+    import hm_data
+    importlib.reload(hm_data)
+    t = {n: v for _c, n, _t, v in hm_data.TUNING}
+    bp = W + "/NQF_PreferRoad"
+    hmlib.create_bp(bp, "/Script/NavigationSystem.NavigationQueryFilter")
+    areas = ("((AreaClass=\"/Script/NavigationSystem.NavArea_Default\",bOverrideTravelCost=True,TravelCostOverride={off}),"
+             "(AreaClass=\"{w}/NavArea_Road.NavArea_Road_C\",bOverrideTravelCost=True,TravelCostOverride={on}))").format(
+        off=float(t["NavOffRoadCost"]), on=float(t["NavRoadCost"]), w=W)
+    hmlib.set_cdo(bp, "Areas", areas)
+    hmlib.compile_bp(bp, quiet=True)
+    cdo = unreal.get_default_object(hmlib.resolve_class(bp + ".NQF_PreferRoad_C"))
+    print("NQF_PreferRoad areas:", [(str(a.get_editor_property("area_class").get_name()),
+                                     a.get_editor_property("travel_cost_override")) for a in cdo.get_editor_property("areas")])
+    hmlib.save(bp)
 
 
 def road_segment():
@@ -165,7 +185,7 @@ def time_of_day():
     hmlib.compile_bp(bp)
 
 
-STEPS = {"nav": nav_area, "road": road_segment, "nostand": no_stand, "lamp": lamp, "tod": time_of_day}
+STEPS = {"nav": nav_area, "filter": prefer_road_filter, "road": road_segment, "nostand": no_stand, "lamp": lamp, "tod": time_of_day}
 
 
 def main():

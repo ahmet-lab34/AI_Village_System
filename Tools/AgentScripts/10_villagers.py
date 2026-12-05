@@ -459,6 +459,8 @@ def perception_config():
 
 
 def aic_defaults():
+    # paths prefer roads: NQF_PreferRoad (04_world_bps.py "filter") makes grass cost more than road
+    hmlib.set_cdo(AIC, "DefaultNavigationFilterClass", "/Game/Hollowmere/World/NQF_PreferRoad.NQF_PreferRoad_C")
     hmlib.set_cdo(AIC, "ActTags", "(%s)" % ",".join('(TagName="AI.Villager.%s")' % a for a in ACTIVITIES))
     hmlib.set_cdo(AIC, "ActBarks", "(%s)" % ",".join('"Bark.%s"' % a for a in ACTIVITIES))
     cdo = unreal.get_default_object(hmlib.resolve_class(AIC_C))
