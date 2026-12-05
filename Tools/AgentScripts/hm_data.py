@@ -15,7 +15,7 @@ TAGS = [
     "AI.State.Search", "AI.State.Return", "AI.State.Retreat",
     "AI.Villager.Work", "AI.Villager.Market", "AI.Villager.Inn", "AI.Villager.Home", "AI.Villager.Flee",
     "AI.Rook.Follow", "AI.Rook.Stay", "AI.Rook.Attack", "AI.Rook.StepAside", "AI.Rook.Teleport",
-    "AI.Boss.Phase1", "AI.Boss.Phase2", "AI.Boss.Phase3", "AI.Boss.Stunned", "AI.Boss.Enraged",
+    "AI.Boss.Phase1", "AI.Boss.Phase2", "AI.Boss.Phase3", "AI.Boss.Stunned", "AI.Boss.Enraged", "AI.Boss.PhaseShift",
     # bark events (DT_Barks.Event)
     "Bark.Greet", "Bark.Flee", "Bark.Safe", "Bark.Work", "Bark.Market", "Bark.Inn", "Bark.Home",
     "Bark.Shop.Welcome", "Bark.Shop.Buy", "Bark.Shop.Sell", "Bark.Shop.NotEnoughGold",
@@ -125,6 +125,9 @@ TUNING = [
     ("Boss", "ThrowCooldown", "float", 5), ("Boss", "SummonCount", "int", 2),
     ("Boss", "EnrageSpeedMultiplier", "float", 1.25), ("Boss", "BossWalkSpeed", "float", 300),
     ("Boss", "BossRewardGold", "int", 250),
+    # phase shift: scream, ground smash at SmashAt s, the player's screen blurs, the fight goes on at ShiftTime s
+    ("Boss", "BossShiftTime", "float", 3.4), ("Boss", "BossShiftSmashAt", "float", 1.1),
+    ("Boss", "BossShiftBlurTime", "float", 2.5), ("Boss", "BossShiftBlurStrength", "float", 10),
     ("Boss", "BossSightRadius", "float", 3500), ("Boss", "BossLoseSightRadius", "float", 4000),
     ("Boss", "BossHalfAngle", "float", 70),
 

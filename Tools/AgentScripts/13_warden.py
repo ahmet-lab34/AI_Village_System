@@ -66,11 +66,15 @@ SHOP_C = cpath(CORE + "/BP_Shop")
 
 CAP_HH, CAP_R, MESH_SCALE = 130.0, 52.0, 1.45   # the Warden is ~2.6 m tall
 FEET_Z = -CAP_HH + 12.0                           # telegraph meshes sit on the ground
-ACTS = ("Approach", "Slam", "Charge", "Throw", "Summon", "Guard")
-BOSS_TAGS = ("Phase1", "Phase2", "Phase3", "Stunned", "Enraged")   # AI.Boss.*; UpdateTag indexes them
+ACTS = ("Approach", "Slam", "Charge", "Throw", "Summon", "Guard", "PhaseShift")
+BOSS_TAGS = ("Phase1", "Phase2", "Phase3", "Stunned", "Enraged", "PhaseShift")   # AI.Boss.*; UpdateTag indexes them
+AUDIO = "/Game/Hollowmere/Audio"
+SCREAM = AUDIO + "/SW_WardenScream.SW_WardenScream"
+SMASH = AUDIO + "/SW_WardenSmash.SW_WardenSmash"
+AUDIO_SRC = r"C:\Users\ahmet\OneDrive\Documents\Unreal Projects\Hollowmere\Tools\Audio"
 
 TOKENS = {"$AM": ANIM, "$CHAR_C": BASE_C, "$PROJ_C": PROJ_C, "$BANDIT_C": BANDIT_C, "$ARCHER_C": ARCHER_C,
-          "$SHOP_C": SHOP_C, "$FEETZ": "%.1f" % FEET_Z,
+          "$SHOP_C": SHOP_C, "$FEETZ": "%.1f" % FEET_Z, "$SCREAM": SCREAM, "$SMASH": SMASH,
           # UBrainComponent calls; the StateTreeAIComponent overrides them
           "$STARTLOGIC": "AI|Logic|StartLogic", "$STOPLOGIC": "AI|Logic|StopLogic"}
 
@@ -152,6 +156,23 @@ def make_assets():
     hmlib.create_bp(ARENA, "/Script/Engine.Actor")
 
 
+def import_sounds():
+    hmlib.ensure_dirs(AUDIO)
+    tasks = []
+    for f in ("WardenScream", "WardenSmash"):
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", AUDIO_SRC + "\\" + f + ".wav")
+        t.set_editor_property("destination_path", AUDIO)
+        t.set_editor_property("destination_name", "SW_" + f)
+        t.set_editor_property("replace_existing", True)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("save", True)
+        tasks.append(t)
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for p in (SCREAM, SMASH):
+        print("sound", p, exists(p.split(".")[0]))
+
+
 # ----------------------------------------------------------------------------- signatures
 WARDEN_FUNCS = (("Wake", (("Who", "BP_HMCharacter_C"),), ()),
                 ("ResetBoss", (), ()),
@@ -170,7 +191,7 @@ WARDEN_FUNCS = (("Wake", (("Who", "BP_HMCharacter_C"),), ()),
                 ("Stun", (), ()), ("EndStun", (), ()),
                 ("ThrowRock", (), ()),
                 ("SummonHelpers", (), ()), ("Enlist", (("Who", "Actor"),), ()), ("ClearSummons", (), ()),
-                ("Enrage", (), ()), ("UpdateTag", (), ()))
+                ("Enrage", (), ()), ("UpdateTag", (), ()), ("TickShift", (("E", "float"),), ()))
 
 AIC_FUNCS = (("SetupBrain", (("P", "Pawn"),), ()),
              ("StartBrain", (), ()), ("StopBrain", (), ()),
@@ -193,7 +214,7 @@ def sig_warden():
         hmlib.var(bp, n, "float", "0.0")
     for n, d in (("Phase", "1"), ("Act", "-1"), ("ActStep", "0")):
         hmlib.var(bp, n, "int", d)
-    for n in ("bAwake", "bBusy", "bSummoned", "bEnraged", "bStunned", "bChargeHit"):
+    for n in ("bAwake", "bBusy", "bSummoned", "bEnraged", "bStunned", "bChargeHit", "bPhaseShift"):
         hmlib.var(bp, n, "bool", "false")
     hmlib.var(bp, "ChargeDir", "FVector", "")
     hmlib.var(bp, "Target", "BP_HMCharacter_C")
@@ -309,7 +330,7 @@ WARDEN_JOBS = [
     # land the killing blow (Rook and stray hits leave the Warden at 1 HP - ai_design.md section 4).
     # Projectiles pass their shooter as the causer, so a player bolt counts as the player.
     O(WARDEN, "OnModifyDamage", """(fn OnModifyDamage (Damage Causer)
-  (if (not @bAwake)
+  (if (or (not @bAwake) @bPhaseShift)
     (return 0.0))
   (bind d (select @bStunned (* Damage T.VulnerableMultiplier) Damage))
   (bind pl (Game|GetPlayerPawn :PlayerIndex 0))
@@ -317,15 +338,29 @@ WARDEN_JOBS = [
     (return (Math|Float|Max(Float) (- @HP 1.0) 0.0)))
   (return d))"""),
 
+    # crossing a phase line starts the phase shift (ST_Warden jumps to Fight/PhaseShift at once); the new
+    # phase's effects (enrage) land with the smash. No damage is taken while it runs.
     O(WARDEN, "OnHurt", """(fn OnHurt (Damage Causer)
+  (if @bPhaseShift
+    (return))
   (bind r (CallFunction|HPRatio))
-  (if (and (== @Phase 1) (<= r T.BossPhase2Pct))
-    (set! Phase 2)
-    (CallFunction|Say :EventName "Bark.Boss.Phase2" :Cooldown 0.0)
-    (CallFunction|UpdateTag))
-  (if (and (< @Phase 3) (<= r T.BossPhase3Pct))
-    (set! Phase 3)
-    (CallFunction|Enrage)))"""),
+  (bind np (select (<= r T.BossPhase3Pct) 3 (select (<= r T.BossPhase2Pct) 2 1)))
+  (if (> np @Phase)
+    (set! Phase np)
+    (set! bPhaseShift true)
+    (CallFunction|UpdateTag)))"""),
+
+    # the line under the boss bar: phase + what the Warden is doing
+    O(WARDEN, "BossStatus", """(fn BossStatus ()
+  (if @bPhaseShift
+    (return (Utilities|String|Append "PHASE " (Utilities|String|Append (Utilities|String|ToString(Integer) @Phase) "  -  PHASE SHIFT!"))))
+  (bind act (select @bStunned "STUNNED - hit it now!"
+    (select (not @bBusy) "watching"
+      (select (== @Act 0) "approaching" (select (== @Act 1) "SLAM" (select (== @Act 2) "CHARGE"
+        (select (== @Act 3) "THROW" (select (== @Act 4) "SUMMON" "guarding"))))))))
+  (bind ph (Utilities|String|Append "PHASE " (Utilities|String|ToString(Integer) @Phase)))
+  (bind s (Utilities|String|Append ph (Utilities|String|Append "  -  " act)))
+  (return (select @bEnraged (Utilities|String|Append s "  -  ENRAGED") s)))"""),
 
     # Say is silent once bDead is set, so the death line goes straight to the barker
     O(WARDEN, "OnDeath", """(fn OnDeath (Killer)
@@ -358,6 +393,7 @@ WARDEN_JOBS = [
   (CallFunction|AbortAct)
   (AI|ClearFocus :self @Ctrl)
   (set! Phase 1)
+  (set! bPhaseShift false)
   (set! bEnraged false)
   (set! bSummoned false)
   (set! HP @MaxHP)
@@ -393,7 +429,7 @@ WARDEN_JOBS = [
       (return false))))"""),
 
     F(WARDEN, "UpdateTag", """(fn UpdateTag ()
-  (bind i (select @bStunned 3 (select @bEnraged 4 (- @Phase 1))))
+  (bind i (select @bPhaseShift 5 (select @bStunned 3 (select @bEnraged 4 (- @Phase 1)))))
   (CallFunction|SetAIState :Tag (Utilities|Array|Get(acopy) @BossTags i)))"""),
 
     F(WARDEN, "RestoreMove", """(fn RestoreMove ()
@@ -417,9 +453,15 @@ WARDEN_JOBS = [
     (AI|Navigation|MovetoActor :self @Ctrl :Goal @Target :AcceptanceRadius 250.0))
   (if (== A 5)
     (AI|Navigation|MovetoLocation :self @Ctrl :Dest @HomeLocation :AcceptanceRadius 80.0))
-  (if (and (>= A 1) (<= A 4))
+  (if (and (>= A 1) (!= A 5))
     (AI|Navigation|StopMovement :self @Ctrl)
     (CallFunction|FaceTarget))
+  (if (== A 6)
+    (Animation|PlayAnimMontage :AnimMontage "$AM/AM_Jump.AM_Jump" :InPlayRate 0.7)
+    (Audio|PlaySound2D :Sound "$SCREAM" :VolumeMultiplier 1.0)
+    (if (== @Phase 2)
+      (CallFunction|Say :EventName "Bark.Boss.Phase2" :Cooldown 0.0))
+    (CallFunction|UpdateTag))
   (if (== A 1)
     (set! NextSlam (+ @ActStart T.SlamCooldown))
     (Animation|PlayAnimMontage :AnimMontage "$AM/AM_Jump.AM_Jump" :InPlayRate 1.0)
@@ -457,7 +499,37 @@ WARDEN_JOBS = [
       (CallFunction|EndAct)))
   (if (== @Act 5)
     (if (> e 1.0)
-      (CallFunction|EndAct))))"""),
+      (CallFunction|EndAct)))
+  (if (== @Act 6)
+    (CallFunction|TickShift :E e)))"""),
+
+    # phase shift: scream (StartAct), smash at BossShiftSmashAt: shock ring, sound, the player's screen blurs,
+    # phase 3 enrages; the fight goes on at BossShiftTime
+    F(WARDEN, "TickShift", """(fn TickShift (E)
+  (if (and (== @ActStep 0) (>= E T.BossShiftSmashAt))
+    (set! ActStep 1)
+    (Animation|PlayAnimMontage :AnimMontage "$AM/AM_Slam.AM_Slam" :InPlayRate 1.3)
+    (Audio|PlaySound2D :Sound "$SMASH" :VolumeMultiplier 1.0)
+    (Transformation|SetRelativeScale3D :self @SlamRing :NewScale3D (Math|Vector|MakeVector 0.05 0.05 0.25))
+    (Rendering|SetVisibility :self @SlamRing :bNewVisibility true)
+    (CallFunction|EmitNoise :Tag "Combat" :Range T.CombatNoiseRange)
+    (if (== @Phase 3)
+      (CallFunction|Enrage))
+    (bind p (Utilities|Casting|CastToBP_Player :Object @Target)
+      (:then
+        (Class|BPPlayer|Blur :self p :Seconds T.BossShiftBlurTime))
+      (:CastFailed)))
+  (if (== @ActStep 1)
+    (bind k (Math|Float|Clamp(Float) (/ (- E T.BossShiftSmashAt) 0.35) 0.05 1.0))
+    (bind s (* k (/ (* T.SlamRadius 2.0) 50.0)))
+    (Transformation|SetRelativeScale3D :self @SlamRing :NewScale3D (Math|Vector|MakeVector s s 0.25))
+    (if (>= E (+ T.BossShiftSmashAt 0.5))
+      (set! ActStep 2)
+      (Rendering|SetVisibility :self @SlamRing :bNewVisibility false)))
+  (if (>= E T.BossShiftTime)
+    (set! bPhaseShift false)
+    (CallFunction|UpdateTag)
+    (CallFunction|EndAct)))"""),
 
     F(WARDEN, "EndAct", """(fn EndAct ()
   (set! bBusy false)
@@ -827,7 +899,9 @@ FIGHT = (
     ("Throw", 3, (("fi", "DistM", 8.0, 15.0, UP), ("fi", "ThrowReady", 0.0, 1.0, UP)), ("GreaterOrEqual", 2)),
     ("Summon", 4, (("const", 1.0), ("fi", "SummonReady", 0.0, 1.0, UP)), ("Equal", 3)),
     ("Approach", 0, (("const", 0.15),), None),
+    ("PhaseShift", 6, (("const", 1.0),), None),
 )
+SHIFT = "Root/Fight/PhaseShift"
 
 
 def _ok(label, r):
@@ -901,6 +975,12 @@ def st_children():
                                                                            "(Min=%.2f,Max=%.2f)" % (lo, hi)))
             _ok("fi curve " + name, STS.set_consideration_property_value(
                 ST, s, FI, "ResponseCurve.CurveInfo.EditorCurveData.Keys", _keys(keys)))
+        # every act needs bPhaseShift false, PhaseShift needs it true; from any act a tick transition
+        # jumps to PhaseShift as soon as the flag is set
+        _ok("shift cond " + name, STS.add_enter_condition(ST, s, CBOOL))
+        _ok("shift bind " + name, STS.bind_enter_condition_property_to_context(ST, s, CBOOL, "bLeft", "Actor", "bPhaseShift"))
+        _ok("shift value " + name, STS.set_enter_condition_property_value(ST, s, CBOOL, "bRight",
+                                                                          "True" if s == SHIFT else "False"))
         if cond:
             op, val = cond
             _ok("phase cond " + name, STS.add_enter_condition(ST, s, CINT))
@@ -908,6 +988,12 @@ def st_children():
             _ok("phase op " + name, STS.set_enter_condition_property_value(ST, s, CINT, "Operator", op))
             _ok("phase value " + name, STS.set_enter_condition_property_value(ST, s, CINT, "Right", str(val)))
         _ok("trans " + name, STS.add_transition(ST, s, "OnStateCompleted", "GotoState", "Root/Fight"))
+        if s != SHIFT:
+            _ok("to shift " + name, STS.add_transition(ST, s, "OnTick", "GotoState", SHIFT, "High"))
+            _ok("to shift cond " + name, STS.add_transition_condition(ST, s, 1, CBOOL))
+            _ok("to shift bind " + name, STS.bind_transition_condition_property_to_context(ST, s, 1, CBOOL, "bLeft",
+                                                                                            "Actor", "bPhaseShift"))
+            _ok("to shift value " + name, STS.set_transition_condition_property_value(ST, s, 1, CBOOL, "bRight", "True"))
     STS.save_state_tree(ST)
     print("ST children ok")
 
@@ -1050,6 +1136,7 @@ def place():
 
 STEPS = {
     "assets": [make_assets],
+    "sounds": [import_sounds],
     "sigs": [sig_warden, sig_aic, sig_tasks, sig_arena],
     "warden": WARDEN_JOBS,
     "aic": AIC_JOBS,

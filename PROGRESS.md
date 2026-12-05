@@ -67,7 +67,8 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | 15 | `bfbada4` | 12-05 16:47 | Off-road slowdown, NPCs prefer roads (`NQF_PreferRoad`), enemy health bars, throw animation (user request) | road / off-road speed probe, path cost probe, screenshots |
 | 16 | `c82a482` | 12-05 17:00 | "Slowed because of grass" note, Rook command messages (user request) | screenshots in PIE |
 | 17 | `067d1da` | 12-05 17:07 | Name tags over every NPC | screenshots in PIE |
-| 18 | (this commit) | 12-05 | Debugger proof: GDT screenshots, Visual Logger fight capture; bandits keep seeing a player beside them (debug.md 25) | camp fight sampled for 40 s: all bandits in Combat, target visible |
+| 18 | `83a2d95` | 12-05 | Debugger proof: GDT screenshots, Visual Logger fight capture; bandits keep seeing a player beside them (debug.md 25) | camp fight sampled for 40 s: all bandits in Combat, target visible |
+| 19 | (this commit) | 12-05 | The Warden's states on the boss bar (phase lines at 60 % / 30 %, state line), phase shift: scream, ground smash, screen blur, then the next phase (user request); placeholder sounds made by `make_sounds.py` | `wardentest.py` in PIE: hurt to 58 % and 28 % → PhaseShift, damage blocked during it, tag `AI.Boss.PhaseShift`, then Phase2 / Enraged; screenshots 12, 13 |
 
 ## Requirement → where to see it
 
@@ -79,7 +80,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | Perception | `AIC_Bandit`, `AIC_Villager`, `AIC_Rook`, `AIC_Warden` | Gameplay Debugger Perception category: sight cone and hearing range |
 | ≥ 2 Smart Object types | 5 `SOD_*` definitions | villagers at the fields, anvils, well, market and inn benches |
 | Gameplay tags | 69 tags (`AI.State.*`, `AI.Boss.*`, `Bark.*` …) | `wardentest.py info` prints `AI.Boss.*`; tags change with the bark subtitles |
-| DA_AITuning + DataTables | `DA_AITuning` (125 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
+| DA_AITuning + DataTables | `DA_AITuning` (129 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
 
 ## How the work was done
 

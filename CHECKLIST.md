@@ -25,7 +25,7 @@ Rough time: fill-ins 30 min · optional screenshots 20 min · git log screenshot
 | 7 | One Visual Logger capture of a fight | **Done** (camp fight, a bandit's BehaviorTree log at 45 s). Optional: save the `.bvlog` (section 3) | `Docs\Screenshots\10_visual_logger_fight.png` |
 | 8 | Video, max 5 min: a full day in the village, the shop, Rook in a fight, the bandit squad, the Warden from start to death | **You** (section 4) | your video file |
 
-Also done: `Docs\Screenshots\08_da_aituning.png` (the numbers in data).
+Also done: `Docs\Screenshots\08_da_aituning.png` (the numbers in data), `12_warden_phase_lines.png` (boss bar with the phase lines and state line), `13_warden_phase_shift.png` (the phase-shift smash with the blurred screen).
 
 ### Files and items only you can write
 
@@ -138,7 +138,7 @@ Windows 11. **Check the final length: 5:00 or less.**
 | 2:10–2:40 | Rook | he follows behind you; key **2** Stay, walk away, key **1** Follow: he sprints (more than 12 m); walk into him: he steps aside; his barks (entering the village, bandits ahead, ...). |
 | 2:40–3:45 | Bandit squad + Rook in a fight | `tp.py camp`. Patrol; a bandit sees you briefly: Suspicious (stops 2 s, turns, bark) → Investigate (walks to your last known position); Combat: he alerts the others, only 2 melee bandits attack at once while the rest circle, the archer keeps 10–15 m, a bandit takes cover. Rook attacks your target (key **3**) and keeps 3–6 m from it. Below 30% HP Rook heals you. Break line of sight: Search (20 s), then Return. A hurt bandit with no ally within 10 m retreats at 20% HP (easiest with a road patrol, `tp.py road`). |
 | — | (any combat clip) | Show the red health bar over a bandit as soon as he spots you, and over one you hit from behind; throw with RMB while running (upper-body throw); walk off the road (half speed, "Slowed because of grass") and back on; press 1 / 2 / 3 ("Rook's following" / "Rook stopped" / "Rook's attacking"). |
-| 3:45–4:55 | The Warden | `tp.py gate`, walk in: the gate closes, HP bar at the top. Slam: 0.8 s telegraph, 4 m area; Charge into a wall: stunned 2 s; phase 2 (60%): Throw when you are 8 m or more away; phase 3 (30%): enrage (+25% speed), 2 bandits join (a fighter and an archer). Death: the gate opens, the reward, then Mira's shop shows the new item (Ember). |
+| 3:45–4:55 | The Warden | `tp.py gate`, walk in: the gate closes, HP bar at the top with two black lines (60 % and 30 %, where he gets angrier) and his state under it (e.g. `PHASE 1 - SLAM`). When his HP crosses a line: he screams, smashes the ground, your screen blurs for 2–3 s, then he fights on in the next phase (`PHASE 2`, later `ENRAGED`). Turn the sound on for the scream. Slam: 0.8 s telegraph, 4 m area; Charge into a wall: stunned 2 s; phase 2 (60%): Throw when you are 8 m or more away; phase 3 (30%): enrage (+25% speed), 2 bandits join (a fighter and an archer). Death: the gate opens, the reward, then Mira's shop shows the new item (Ember). |
 
 If a part runs long, cut walking and repeats, not the features. A feature that doesn't fit can go in a screenshot
 (section 2, optional row).

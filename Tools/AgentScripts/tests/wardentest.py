@@ -9,7 +9,7 @@ HM_STEPS = globals().get("HM_STEPS") or sys.argv[1:]
 import math
 import unreal
 
-ACTS = ("Approach", "Slam", "Charge", "Throw", "Summon", "Guard")
+ACTS = ("Approach", "Slam", "Charge", "Throw", "Summon", "Guard", "PhaseShift")
 
 
 def world():
@@ -47,9 +47,9 @@ def info(w, p, wd, ar):
         st = str(bc.get_state_tree_run_status()).split(".")[-1] if bc else "no comp"
     act = g(wd, "Act")
     d = (wd.get_actor_location() - p.get_actor_location()).length() / 100.0
-    print("ACT=%s STEP=%s busy=%s awake=%s hp=%.0f/%.0f ph=%s tag=%s stun=%s rage=%s | DistM=%.1f S=%.0f C=%.0f T=%.0f U=%.0f | spd=%d d=%.1fm st=%s" % (
-        ACTS[act] if 0 <= act < 6 else act, g(wd, "ActStep"), g(wd, "bBusy"), g(wd, "bAwake"), g(wd, "HP"), g(wd, "MaxHP"),
-        g(wd, "Phase"), tagtxt(g(wd, "AIStateTag")), g(wd, "bStunned"), g(wd, "bEnraged"), g(wd, "DistM"),
+    print("ACT=%s STEP=%s busy=%s awake=%s hp=%.0f/%.0f ph=%s tag=%s stun=%s rage=%s shift=%s | DistM=%.1f S=%.0f C=%.0f T=%.0f U=%.0f | spd=%d d=%.1fm st=%s" % (
+        ACTS[act] if 0 <= act < len(ACTS) else act, g(wd, "ActStep"), g(wd, "bBusy"), g(wd, "bAwake"), g(wd, "HP"), g(wd, "MaxHP"),
+        g(wd, "Phase"), tagtxt(g(wd, "AIStateTag")), g(wd, "bStunned"), g(wd, "bEnraged"), g(wd, "bPhaseShift"), g(wd, "DistM"),
         g(wd, "SlamReady"), g(wd, "ChargeReady"), g(wd, "ThrowReady"), g(wd, "SummonReady"),
         wd.get_velocity().length(), d, st))
     gate = ar.get_editor_property("Gate") if ar else None

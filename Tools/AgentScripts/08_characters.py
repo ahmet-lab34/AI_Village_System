@@ -102,7 +102,7 @@ def sig_hud_vars():
         hmlib.var(HUD, n, "text", array=True)
     hmlib.var(HUD, "QColor", "FLinearColor", array=True)
     hmlib.var(HUD, "QOp", "float", array=True)
-    for n in ("T0", "T1", "ToastT", "NoteT", "S0O", "S1O"):
+    for n in ("T0", "T1", "ToastT", "NoteT", "S0O", "S1O", "BlurT"):
         hmlib.var(HUD, n, "float", "0.0")
     for n in ("S0N", "S0L", "S1N", "S1L"):
         hmlib.var(HUD, n, "text", "")
@@ -126,7 +126,7 @@ BASE_FUNCS = (("OnSetup", (), ()), ("OnTick", (("Dt", "float"),), ()),
               ("HealBy", (("Amount", "float"),), ()), ("EmitNoise", (("Tag", "name"), ("Range", "float")), ()),
               ("HPRatio", (), (("Ratio", "float"),)), ("SetSpeedScale", (("Scale", "float"),), ()),
               ("ShowHPBar", (("Seconds", "float"),), ()), ("UpdateHPBar", (), ()), ("CheckSeesPlayer", (), ()), ("SetupHPBar", (), ()),
-              ("SetupNameTag", (), ()), ("UpdateNameTag", (), ()))
+              ("SetupNameTag", (), ()), ("UpdateNameTag", (), ()), ("BossStatus", (), (("S", "string"),)))
 
 
 def sig_base():
@@ -159,7 +159,7 @@ PLAYER_FUNCS = (("InMove", (("Value", "FVector2D"),), ()), ("InLook", (("Value",
                 ("ShowSubtitle", (("Speaker", "text"), ("Color", "FLinearColor"), ("Line", "text"),
                                   ("Opacity", "float")), ()),
                 ("Toast", (("Msg", "text"), ("Seconds", "float")), ()), ("Note", (("Msg", "text"), ("Seconds", "float")), ()),
-                ("Respawn", (), ()), ("AddGold", (("Amount", "int"),), ()))
+                ("Respawn", (), ()), ("AddGold", (("Amount", "int"),), ()), ("Blur", (("Seconds", "float"),), ()))
 
 
 def sig_player():
@@ -186,7 +186,7 @@ HUD_FUNCS = (("Init", (("P", "BP_Player_C"),)),
              ("ShowSlot", (("Index", "int"), ("Speaker", "text"), ("Line", "text"), ("Color", "FLinearColor"),
                            ("Opacity", "float"), ("Time", "float"))),
              ("PopInto", (("Index", "int"),)), ("UpdateSubs", (("Dt", "float"),)),
-             ("RefreshPlayer", ()), ("RefreshBoss", ()))
+             ("RefreshPlayer", ()), ("RefreshBoss", ()), ("ShowBlur", (("Seconds", "float"),)), ("PlaceMarks", ()))
 
 
 def sig_hud_funcs():
@@ -465,6 +465,10 @@ CHAR_JOBS = [
      :MaxWalkSpeed (* base @SpeedScale)))"""),
 
     # speed multiplier on top of walk / run (the player's off-road factor); re-applies the current gait
+    # the line under the boss bar; only BP_Warden fills it
+    F(BASE, "BossStatus", """(fn BossStatus ()
+  (return ""))"""),
+
     F(BASE, "SetSpeedScale", """(fn SetSpeedScale (Scale)
   (if (== Scale @SpeedScale)
     (return))
@@ -716,6 +720,9 @@ PLAYER_JOBS = [
     F(PLAYER, "ShowSubtitle", """(fn ShowSubtitle (Speaker Color Line Opacity)
   (Class|WBPHUD|PushSubtitle :self @HUD :Speaker Speaker :Color Color :Line Line :Opacity Opacity))"""),
 
+    F(PLAYER, "Blur", """(fn Blur (Seconds)
+  (Class|WBPHUD|ShowBlur :self @HUD :Seconds Seconds))"""),
+
     F(PLAYER, "Toast", """(fn Toast (Msg Seconds)
   (Class|WBPHUD|ShowToast :self @HUD :Msg Msg :Seconds Seconds))"""),
 
@@ -909,6 +916,7 @@ GM_JOBS = [
 
 
 # ----------------------------------------------------------------------------- HUD layout
+BOSS_W = 640.0   # boss bar width in px; PlaceMarks puts the phase lines at this width x the phase percent
 FONT = '(FontObject="/Script/Engine.Font\'/Engine/EngineFonts/Roboto.Roboto\'",TypefaceFontName="{face}",Size={size})'
 
 
@@ -959,14 +967,35 @@ def hud_layout():
     prop("HPBar", "FillColorAndOpacity", "(R=0.85,G=0.12,B=0.1,A=1)")
     # boss bar (top centre)
     add("VerticalBox", "BossBox", "Root")
-    place("BossBox", (0.5, 0), (0, 20, 640, 58), (0.5, 0), auto=False)
+    place("BossBox", (0.5, 0), (0, 20, BOSS_W, 76), (0.5, 0), auto=False)
     text("BossName", "BossBox", 20, "Bold", "(R=1,G=0.55,B=0.55,A=1)", "THE WARDEN")
-    add("ProgressBar", "BossBar", "BossBox")
-    prop("BossBar", "Percent", "1.0")
-    prop("BossBar", "Slot.Size", "(SizeRule=Fill,Value=1.0)")
     prop("BossName", "Slot.HorizontalAlignment", "HAlign_Center")
+    add("Overlay", "BossBarBox", "BossBox")
+    prop("BossBarBox", "Slot.Size", "(SizeRule=Fill,Value=1.0)")
+    add("ProgressBar", "BossBar", "BossBarBox")
+    if not WS.reparent_widget(w, "BossBar", "BossBarBox"):
+        print("  (BossBar already in BossBarBox)")
+    prop("BossBar", "Percent", "1.0")
+    prop("BossBar", "Slot.HorizontalAlignment", "HAlign_Fill")
+    prop("BossBar", "Slot.VerticalAlignment", "VAlign_Fill")
     prop("BossBar", "FillColorAndOpacity", "(R=0.55,G=0.05,B=0.6,A=1)")
+    # black lines where the Warden turns angrier (BossPhase2Pct, BossPhase3Pct); PlaceMarks moves them there
+    for m in ("BossMark2", "BossMark3"):
+        add("Image", m, "BossBarBox")
+        prop(m, "ColorAndOpacity", "(R=0,G=0,B=0,A=1)")
+        prop(m, "Brush", "(ImageSize=(X=4,Y=24))")
+        prop(m, "Slot.HorizontalAlignment", "HAlign_Left")
+        prop(m, "Slot.VerticalAlignment", "VAlign_Fill")
+    text("BossState", "BossBox", 14, "Bold", "(R=1,G=0.85,B=0.6,A=1)", "PHASE 1")
+    prop("BossState", "Slot.HorizontalAlignment", "HAlign_Center")
     prop("BossBox", "Visibility", "Collapsed")
+    # full-screen blur under every HUD element (ZOrder -10): the Warden's phase-shift smash
+    add("BackgroundBlur", "ScreenBlur", "Root")
+    prop("ScreenBlur", "Slot.LayoutData", "(Offsets=(Left=0,Top=0,Right=0,Bottom=0),Anchors=(Minimum=(X=0,Y=0),"
+         "Maximum=(X=1,Y=1)),Alignment=(X=0,Y=0))")
+    prop("ScreenBlur", "Slot.ZOrder", "-10")
+    prop("ScreenBlur", "BlurStrength", "0.0")
+    prop("ScreenBlur", "Visibility", "Collapsed")
     # prompt + toast (centre)
     text("PromptText", "Root", 18, "Bold", "(R=1,G=0.95,B=0.7,A=1)")
     place("PromptText", (0.5, 0.66), (0, 0, 0, 0), (0.5, 0.5))
@@ -1030,13 +1059,26 @@ HUD_JOBS = [
       (if (Class|BPHMCharacter|IsAlive :self b)
         (Widget|SetVisibility :self @WBP_HUD:BossBox :InVisibility "HitTestInvisible")
         (Progress|SetPercent :self @WBP_HUD:BossBar :InPercent (Class|BPHMCharacter|HPRatio :self b))
+        (Widget|SetText(Text) :self @WBP_HUD:BossState :InText (Utilities|Text|ToText(String) (Class|BPHMCharacter|BossStatus :self b)))
         (else
           (Widget|SetVisibility :self @WBP_HUD:BossBox :InVisibility "Collapsed"))))
     (:CastFailed
       (Widget|SetVisibility :self @WBP_HUD:BossBox :InVisibility "Collapsed"))))"""),
 
     F(HUD, "SetBoss", """(fn SetBoss (B)
-  (set! Boss B))"""),
+  (set! Boss B)
+  (CallFunction|PlaceMarks))"""),
+
+    F(HUD, "PlaceMarks", """(fn PlaceMarks ()
+  (Widget|Transform|SetRenderTranslation :self @WBP_HUD:BossMark2
+     :Translation (Math|Vector2D|MakeVector2D :X (- (* %.1f T.BossPhase2Pct) 2.0) :Y 0.0))
+  (Widget|Transform|SetRenderTranslation :self @WBP_HUD:BossMark3
+     :Translation (Math|Vector2D|MakeVector2D :X (- (* %.1f T.BossPhase3Pct) 2.0) :Y 0.0)))""" % (BOSS_W, BOSS_W)),
+
+    F(HUD, "ShowBlur", """(fn ShowBlur (Seconds)
+  (set! BlurT Seconds)
+  (Class|BackgroundBlur|SetBlurStrength :self @WBP_HUD:ScreenBlur :BlurStrength T.BossShiftBlurStrength)
+  (Widget|SetVisibility :self @WBP_HUD:ScreenBlur :InVisibility "HitTestInvisible"))"""),
 
     F(HUD, "ShowNote", """(fn ShowNote (Msg Seconds)
   (Widget|SetText(Text) :self @WBP_HUD:NoteText :InText Msg)
@@ -1101,6 +1143,12 @@ HUD_JOBS = [
   (set! ToastT (- @ToastT Dt))
   (if (<= @ToastT 0.0)
     (Widget|SetVisibility :self @WBP_HUD:ToastText :InVisibility "Hidden"))
+  (if (> @BlurT 0.0)
+    (set! BlurT (- @BlurT Dt))
+    (Class|BackgroundBlur|SetBlurStrength :self @WBP_HUD:ScreenBlur
+       :BlurStrength (* T.BossShiftBlurStrength (Math|Float|Clamp(Float) (/ @BlurT 0.8) 0.0 1.0)))
+    (if (<= @BlurT 0.0)
+      (Widget|SetVisibility :self @WBP_HUD:ScreenBlur :InVisibility "Collapsed")))
   (set! NoteT (- @NoteT Dt))
   (if (<= @NoteT 0.0)
     (Widget|SetVisibility :self @WBP_HUD:NoteText :InVisibility "Hidden"))
