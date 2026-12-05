@@ -148,3 +148,6 @@ How bugs were found:
 | New assets "not found" by the Blueprint tools | They were created while PIE was running | Create assets with PIE stopped |
 | Large inline scripts were read as a file path | MCP argument handling after a restart | `mcp.py` sends a short loader that reads the script from disk |
 | Git Bash turned `/Game/...` into a Windows path | MSYS path conversion | `MSYS_NO_PATHCONV=1` |
+| `Could not set value "MIRA'S GOODS<br>OPEN" on pin Value` (shop sign) | TextRender `SetText` takes its text by reference, like the KeyName pins | The text comes from a `MakeLiteralText` node |
+| The shop sign sat on the ground at the stall centre and ignored its 3.3 m offset | The first component added to an empty Actor Blueprint became the root, and a root ignores its relative location | `11_shop.py` adds a plain `Root` scene component, makes it the root and attaches the sign to it; the placement step prints the sign's world position |
+| A test script could not give the player gold: `Gold cannot be edited on instances` | Blueprint variables that are not instance-editable cannot be set from Python during PIE | Tests call the game's own function (`AddGold`, `SkipHours`) instead of setting the variable |
