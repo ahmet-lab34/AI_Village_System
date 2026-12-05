@@ -33,6 +33,7 @@ HUD = UI + "/WBP_HUD"
 TOD = CORE + "/BP_TimeOfDay"
 CHAR_C = BASE + ".BP_HMCharacter_C"
 PLAYER_C = PLAYER + ".BP_Player_C"
+INPUT_DIR = "/Game/Hollowmere/Input"
 PROJ_C = PROJ + ".BP_Projectile_C"
 TOD_C = TOD + ".BP_TimeOfDay_C"
 
@@ -592,6 +593,10 @@ def player_glue():
                 bp, gname, spawn_key(action, "K2Node_EnhancedInputAction|" + action), 0.0, y)
             if not events[action]:
                 print("  !! event node failed", action)
+            # the spawner matches by name only: the MoverExamples plugin has its own IA_Move / IA_Look / IA_Jump,
+            # so bind the node to our asset explicitly, then rebuild its pins (IA_Move is Axis2D, the plugin's is Axis3D)
+            BS.configure_node(bp, gname, events[action], "InputAction", "{0}/{1}.{1}".format(INPUT_DIR, action))
+            BS.refresh_node(bp, gname, events[action], False)
         # "FUNC Self::X" keys from discover_nodes do not create nodes; the generated-class form does
         call = BS.create_node_by_key(bp, gname, "FUNC BP_Player_C::" + handler, 420.0, y)
         if not call:
