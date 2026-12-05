@@ -1,7 +1,7 @@
 # Hollowmere — debug log
 
 Real bugs met while building the AI, in the order they were found. Every entry says what was seen, how it
-was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–17 are AI bugs; the
+was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–20 are AI bugs; the
 tooling bugs (editor, MCP, Python) are listed shortly at the end.
 
 How bugs were found:
@@ -133,6 +133,27 @@ How bugs were found:
 - **Fix:** `hmlib.func(..., strict=True)` makes the list the whole signature and removes stale parameters; every signature step uses it. All 38 Blueprints were recompiled and saved.
 - **Check:** restart the editor, open the Output Log, search for `[Compiler]`: no lines.
 
+### 18. Rook never attacked on "Attack my target"
+- **Seen:** command 3 with a bandit targeted: Rook's state tag said `AI.Rook.Attack`, the blackboard had the target and `TargetVisible`, but he stood beside the player and never shot.
+- **Found with:** a Python probe printing Rook's blackboard every 1.5 s (target set, Rook not moving), then the Gameplay Debugger EQS view: `EQS_RookCombatSpot` returned no item, so the Attack sequence failed at its first task and the tree fell through to Follow.
+- **Cause:** the "out of the player's line of fire" Dot test measured the angle **at the player** (player→target vs player→item, keep below 0.85). With the target 20 m away, every point 3–6 m around it lies within ~15° of that line (dot > 0.96), so every item was filtered out.
+- **Fix:** the angle is measured **at the target**: target→player vs target→item, keep below 0.5. That removes the points between the player and the target at any distance.
+- **Check:** target a bandit 15–25 m away and press 3: Rook moves to a spot 3–6 m from the bandit, to the side, and its HP drops by 8 per shot.
+
+### 19. Rook was never on screen while following
+- **Seen:** in every screenshot of normal walking Rook was missing, although the probe showed him 5 m from the player.
+- **Found with:** comparing the probe's positions with the camera: the follow spot was behind the player's shoulder line and about 5 m out, which is outside the camera's view when the camera sits ~4 m behind the player.
+- **Cause:** `EQS_FollowSpot` only scored "closest to Rook", so he kept the spot behind the player that he reached first.
+- **Fix:** two more score tests: beside the player beats straight behind (absolute Dot value, inverse), and closer to the player beats far (Distance, inverse). The closest-to-Rook score now has half weight.
+- **Check:** walk forward and stop: Rook stands 2.5–3 m to the player's side, visible at the edge of the screen.
+
+### 20. Rook stood still when the player was inside a house
+- **Seen:** the player entered a small house; Rook stayed 25 m away and did not move.
+- **Found with:** a probe printing `FollowCandidate` every second: it stayed unset. A screenshot showed the player inside a house.
+- **Cause:** inside a small room every follow point fails the "visible from the player" trace, so the EQS service clears its key. The hysteresis then had no new spot and kept the old, far one.
+- **Fix:** with no EQS winner, `AIC_Rook.UpdateFollowSpot` uses a point `RookFollowMin` from the player on Rook's side; MoveTo finds the nearest reachable point.
+- **Check:** walk into a house: Rook comes to the door or inside and waits close to the player.
+
 ---
 
 ## Tooling bugs (editor, MCP, Python)
@@ -151,3 +172,4 @@ How bugs were found:
 | `Could not set value "MIRA'S GOODS<br>OPEN" on pin Value` (shop sign) | TextRender `SetText` takes its text by reference, like the KeyName pins | The text comes from a `MakeLiteralText` node |
 | The shop sign sat on the ground at the stall centre and ignored its 3.3 m offset | The first component added to an empty Actor Blueprint became the root, and a root ignores its relative location | `11_shop.py` adds a plain `Root` scene component, makes it the root and attaches the sign to it; the placement step prints the sign's world position |
 | A test script could not give the player gold: `Gold cannot be edited on instances` | Blueprint variables that are not instance-editable cannot be set from Python during PIE | Tests call the game's own function (`AddGold`, `SkipHours`) instead of setting the variable |
+| `bObserveBlackboardValue is not editable` when building Rook's follow MoveTo | The tool treats that MoveTo flag as derived state | Not set; the follow sequence loops (MoveTo, Wait 0.3) and picks up the newest spot each loop |
