@@ -102,7 +102,7 @@ def sig_hud_vars():
         hmlib.var(HUD, n, "text", array=True)
     hmlib.var(HUD, "QColor", "FLinearColor", array=True)
     hmlib.var(HUD, "QOp", "float", array=True)
-    for n in ("T0", "T1", "ToastT", "S0O", "S1O"):
+    for n in ("T0", "T1", "ToastT", "NoteT", "S0O", "S1O"):
         hmlib.var(HUD, n, "float", "0.0")
     for n in ("S0N", "S0L", "S1N", "S1L"):
         hmlib.var(HUD, n, "text", "")
@@ -154,7 +154,7 @@ PLAYER_FUNCS = (("InMove", (("Value", "FVector2D"),), ()), ("InLook", (("Value",
                 ("InTimeSkip", (), ()), ("InUI", (("Code", "int"),), ()),
                 ("ShowSubtitle", (("Speaker", "text"), ("Color", "FLinearColor"), ("Line", "text"),
                                   ("Opacity", "float")), ()),
-                ("Toast", (("Msg", "text"), ("Seconds", "float")), ()),
+                ("Toast", (("Msg", "text"), ("Seconds", "float")), ()), ("Note", (("Msg", "text"), ("Seconds", "float")), ()),
                 ("Respawn", (), ()), ("AddGold", (("Amount", "int"),), ()))
 
 
@@ -177,7 +177,8 @@ def sig_player():
 
 HUD_FUNCS = (("Init", (("P", "BP_Player_C"),)),
              ("PushSubtitle", (("Speaker", "text"), ("Color", "FLinearColor"), ("Line", "text"), ("Opacity", "float"))),
-             ("ShowToast", (("Msg", "text"), ("Seconds", "float"))), ("SetBoss", (("B", "BP_HMCharacter_C"),)),
+             ("ShowToast", (("Msg", "text"), ("Seconds", "float"))), ("ShowNote", (("Msg", "text"), ("Seconds", "float"))),
+             ("SetBoss", (("B", "BP_HMCharacter_C"),)),
              ("ShowSlot", (("Index", "int"), ("Speaker", "text"), ("Line", "text"), ("Color", "FLinearColor"),
                            ("Opacity", "float"), ("Time", "float"))),
              ("PopInto", (("Index", "int"),)), ("UpdateSubs", (("Dt", "float"),)),
@@ -546,6 +547,8 @@ PLAYER_JOBS = [
     (:CastFailed
       (set! OffRoadTime (+ @OffRoadTime Dt))
       (if (> @OffRoadTime 0.3)
+        (if (== @SpeedScale 1.0)
+          (CallFunction|Note :Msg "Slowed because of grass" :Seconds 2.5))
         (CallFunction|SetSpeedScale :Scale T.PlayerOffRoadFactor)))))"""),
 
     F(PLAYER, "InMove", """(fn InMove (Value)
@@ -633,7 +636,17 @@ PLAYER_JOBS = [
 
     F(PLAYER, "InCmd", """(fn InCmd (Cmd)
   (set! RookCmd Cmd)
-  (CallFunction|ReceiveCommand :self @Rook :Cmd Cmd))"""),
+  (CallFunction|ReceiveCommand :self @Rook :Cmd Cmd)
+  (if (== Cmd 0)
+    (CallFunction|Toast :Msg "Rook's following" :Seconds 1.5)
+    (return))
+  (if (== Cmd 1)
+    (CallFunction|Toast :Msg "Rook stopped" :Seconds 1.5)
+    (return))
+  (CallFunction|Toast :Msg "Rook's attacking" :Seconds 1.5))"""),
+
+    F(PLAYER, "Note", """(fn Note (Msg Seconds)
+  (Class|WBPHUD|ShowNote :self @HUD :Msg Msg :Seconds Seconds))"""),
 
     F(PLAYER, "ShowSubtitle", """(fn ShowSubtitle (Speaker Color Line Opacity)
   (Class|WBPHUD|PushSubtitle :self @HUD :Speaker Speaker :Color Color :Line Line :Opacity Opacity))"""),
@@ -895,6 +908,10 @@ def hud_layout():
     text("ToastText", "Root", 26, "Bold", "(R=1,G=1,B=1,A=1)")
     place("ToastText", (0.5, 0.28), (0, 0, 0, 0), (0.5, 0.5))
     prop("ToastText", "Visibility", "Hidden")
+    # small note (e.g. "Slowed because of grass"), above the subtitles
+    text("NoteText", "Root", 15, "Regular", "(R=0.85,G=0.95,B=0.75,A=1)")
+    place("NoteText", (0.5, 0.80), (0, 0, 0, 0), (0.5, 0.5))
+    prop("NoteText", "Visibility", "Hidden")
     # subtitles (bottom centre): max 2 lines, name in speaker colour + line
     add("VerticalBox", "SubBox", "Root")
     place("SubBox", (0.5, 1), (0, -48, 0, 0), (0.5, 1))
@@ -956,6 +973,11 @@ HUD_JOBS = [
     F(HUD, "SetBoss", """(fn SetBoss (B)
   (set! Boss B))"""),
 
+    F(HUD, "ShowNote", """(fn ShowNote (Msg Seconds)
+  (Widget|SetText(Text) :self @WBP_HUD:NoteText :InText Msg)
+  (Widget|SetVisibility :self @WBP_HUD:NoteText :InVisibility "HitTestInvisible")
+  (set! NoteT Seconds))"""),
+
     F(HUD, "ShowToast", """(fn ShowToast (Msg Seconds)
   (Widget|SetText(Text) :self @WBP_HUD:ToastText :InText Msg)
   (Widget|SetVisibility :self @WBP_HUD:ToastText :InVisibility "HitTestInvisible")
@@ -1014,6 +1036,9 @@ HUD_JOBS = [
   (set! ToastT (- @ToastT Dt))
   (if (<= @ToastT 0.0)
     (Widget|SetVisibility :self @WBP_HUD:ToastText :InVisibility "Hidden"))
+  (set! NoteT (- @NoteT Dt))
+  (if (<= @NoteT 0.0)
+    (Widget|SetVisibility :self @WBP_HUD:NoteText :InVisibility "Hidden"))
   (if (and (<= @T0 0.0) (> @T1 0.0))
     (CallFunction|ShowSlot :Index 0 :Speaker @S1N :Line @S1L :Color @S1C :Opacity @S1O :Time @T1)
     (set! T1 0.0))
