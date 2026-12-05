@@ -16,6 +16,9 @@ Rough time: fill-ins 30 min · screenshots 45 min · Visual Logger 15 min · vid
 
 - [ ] Open `Hollowmere.uproject` (UE 5.8) and press **Play** once. You should see the clock at the top left
       (`Day 1 07:30`), your gold, `Rook: FOLLOW`, and Rook next to you.
+- [ ] Can't move after pressing Play? Click once inside the game view. To skip that click every time, turn on
+      **Edit → Editor Preferences → Level Editor → Play → Game Gets Mouse Control** (already on for this PC).
+      **Shift + F1** gives the mouse back to the editor; **Esc** stops Play.
 - [ ] Before every screenshot and recording, close mail, chat, browser tabs and personal files. No private data in a
       screenshot (brief, page 6).
 - [ ] Skim `PROGRESS.md` (keys, where things are) and `ai_design.md` §10 (what was built and what changed).
