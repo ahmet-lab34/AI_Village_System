@@ -1,7 +1,7 @@
 # Hollowmere — debug log
 
 Real bugs met while building the AI, in the order they were found. Every entry says what was seen, how it
-was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–20 are AI bugs; the
+was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–22 are AI bugs; the
 tooling bugs (editor, MCP, Python) are listed shortly at the end.
 
 How bugs were found:
@@ -154,6 +154,20 @@ How bugs were found:
 - **Fix:** with no EQS winner, `AIC_Rook.UpdateFollowSpot` uses a point `RookFollowMin` from the player on Rook's side; MoveTo finds the nearest reachable point.
 - **Check:** walk into a house: Rook comes to the door or inside and waits close to the player.
 
+### 21. The sleeping Warden said it was ready to slam a player 690 m away
+- **Seen:** after the player died and respawned in the village, the probe on the sleeping Warden (Guard act) showed `DistM = 688`, `SlamReady = 1`, `ChargeReady = 1`.
+- **Found with:** `wardentest.py info` in PIE. It prints the exact properties the utility considerations of `ST_Warden` read.
+- **Cause:** `STT_WardenBrain` is a global task, so it ticks in every state, Dormant included. It kept measuring the distance to the `Target` of the last fight and comparing the clock with that fight's cooldown times. Nothing attacked (the Fight state needs `bAwake`), but the inputs of every consideration were wrong while the boss slept.
+- **Fix:** `Think` computes only when the Warden is awake and has a living target. Otherwise it writes `DistM = 99` and every ready flag 0. (`Wake` already restarts the cooldown clocks for each new fight.)
+- **Check:** start PIE and probe the Warden before the fight: `DistM=99.0 S=0 C=0 T=0 U=0`; after waking, real values; after the player dies, 99 and zeros again.
+
+### 22. The slam disc and the charge lane never showed in screenshots (false alarm: test timing)
+- **Seen:** PIE screenshots taken during Slam and Charge showed no red disc or lane, although the probe said the act had started.
+- **Found with:** a component probe (`ringprobe.py`): the disc held its end-of-telegraph scale, so the code had run. Forced visible, it rendered in the right place; calling `StartAct` directly made it visible.
+- **Cause:** not a game bug. Each probe or screenshot call takes about a second, and the telegraphs last 0.8 s (slam) and 0.6 s (charge). Even the slow-motion command arrived after the telegraph had ended.
+- **Fix:** tests set slow motion (`set_global_time_dilation 0.12`) **before** the attack starts, then wait for it. Both telegraphs then show as emissive red shapes that also read at night.
+- **Check:** `wardentest.py dil 0.12`, stand 5 m in front of the awake Warden, take a screenshot when `ACT=Slam`: the red disc grows under it. For the video, record at normal speed: the telegraph is visible to a player, it is just shorter than a tool round trip.
+
 ---
 
 ## Tooling bugs (editor, MCP, Python)
@@ -173,3 +187,7 @@ How bugs were found:
 | The shop sign sat on the ground at the stall centre and ignored its 3.3 m offset | The first component added to an empty Actor Blueprint became the root, and a root ignores its relative location | `11_shop.py` adds a plain `Root` scene component, makes it the root and attaches the sign to it; the placement step prints the sign's world position |
 | A test script could not give the player gold: `Gold cannot be edited on instances` | Blueprint variables that are not instance-editable cannot be set from Python during PIE | Tests call the game's own function (`AddGold`, `SkipHours`) instead of setting the variable |
 | `bObserveBlackboardValue is not editable` when building Rook's follow MoveTo | The tool treats that MoveTo flag as derived state | Not set; the follow sequence loops (MoveTo, Wait 0.3) and picks up the newest spot each loop |
+| `Unreachable code after branch` in BP_Warden `OnSetup`/`OnDeath` and BP_BossArena `Finish` | In the graph text a cast's `:then`/`:CastFailed` branches end the exec chain, so lines after the cast never run | The cast is the last statement; code needed on both paths is written in both branches (`OnDeath` ragdolls in both) |
+| `Class\|BPHMCharacter\|IsAlive does not exist` while building BP_Warden | Inside a child Blueprint the parent's functions are listed as `CallFunction\|...`, also when called on another object | `(CallFunction\|IsAlive :self @Target)` |
+| `AIC_Warden` graph failed on `$STARTLOGIC` | The script's token table had no entry for the StateTree component's Start/Stop Logic nodes | Looked up the node ids (`AI\|Logic\|StartLogic`, `AI\|Logic\|StopLogic`) and added them to the table |
+| A utility consideration cannot be bound to the brain task's output | The StateTree tool binds consideration inputs only to the context actor or a root parameter | `STT_WardenBrain` writes `DistM` and the ready flags onto `BP_Warden`; the considerations bind to `Actor.DistM`, `Actor.SlamReady`, ... |
