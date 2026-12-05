@@ -71,6 +71,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | 19 | (this commit) | 12-05 | The Warden's states on the boss bar (phase lines at 60 % / 30 %, state line), phase shift: scream, ground smash, screen blur, then the next phase (user request); placeholder sounds made by `make_sounds.py` | `wardentest.py` in PIE: hurt to 58 % and 28 % → PhaseShift, damage blocked during it, tag `AI.Boss.PhaseShift`, then Phase2 / Enraged; screenshots 12, 13 |
 
 | 19 | (this commit) | 12-05 | Hiding bushes: `BP_HideBush` blocks bandit sight, 7 placed at the camp and the forest road, "Hidden in the bush" note (user request) | PIE: inside a camp bush, unseen for 18 s with bandits 10–14 m away and one at 2.4 m facing it; 5 m outside the same bush, seen within 3 s and attacked |
+| 20 | (this commit) | 12-05 | Villagers go home at nightfall (20:00), each to their own house; inn moved to 18–20; a villager without a house shares one (user request) | PIE: 19:10 all at the inn, Mira at the stall; 21:30 all 7 inside 7 different houses |
 
 ## Requirement → where to see it
 

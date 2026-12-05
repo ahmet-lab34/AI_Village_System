@@ -65,8 +65,9 @@ TUNING = [
     # schedule bands (game hours): Home < WorkStart <= Work < MarketStart <= Market < MarketEnd <= Work
     # < InnStart <= Inn < HomeStart <= Home. Mira (Vendor) works ShopOpenHour..ShopCloseHour instead.
     ("Villager", "WorkStartHour", "float", 6), ("Villager", "MarketStartHour", "float", 12),
-    ("Villager", "MarketEndHour", "float", 14), ("Villager", "InnStartHour", "float", 19),
-    ("Villager", "HomeStartHour", "float", 23),
+    # home at nightfall (NightStartHour), each villager in their own house; the inn is the evening before it
+    ("Villager", "MarketEndHour", "float", 14), ("Villager", "InnStartHour", "float", 18),
+    ("Villager", "HomeStartHour", "float", 20),
     ("Villager", "SlotUseTime", "float", 40), ("Villager", "SmartObjectSearchRadius", "float", 4000),
     # AI LOD: an unseen villager far from the player and from its destination is moved there at once
     ("Villager", "CatchUpDistance", "float", 6000), ("Villager", "CatchUpPlayerDistance", "float", 4000),

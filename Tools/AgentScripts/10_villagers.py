@@ -756,8 +756,16 @@ def place():
         inv.set_editor_property("tile_removal_radius", rem)
 
     vcls, mcls = hmlib.resolve_class(VILLAGER_C), hmlib.resolve_class(MIRA_C)
+    # every villager sleeps in their own house (Spot_Home_<name>); a villager without one shares a house,
+    # handed out in turn, so two (never more than needed) sleep in the same home
+    homes = sorted((a for lbl, a in actors.items() if lbl.startswith("Spot_Home_")), key=lambda a: a.get_actor_label())
+    shared = 0
     for name, job, col, work in VILLAGERS:
-        home = actors["Spot_Home_" + name]
+        home = actors.get("Spot_Home_" + name)
+        if home is None:
+            home = homes[shared % len(homes)]
+            shared += 1
+            print("  %s has no house: shares %s" % (name, home.get_actor_label()))
         a = eas.spawn_actor_from_class(mcls if name == "Mira" else vcls,
                                        home.get_actor_location() + unreal.Vector(0, 0, 20), home.get_actor_rotation())
         a.set_actor_label("Villager_" + name)

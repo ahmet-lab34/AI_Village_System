@@ -265,6 +265,7 @@ What changed while building, and why. Every change has a debug.md entry or a rea
 | System | Design said | Built | Why |
 |---|---|---|---|
 | Navigation | Invokers on every AI pawn | Plus static `BP_NavAnchor` invokers along the village → farm road and at both ends | Long villager routes had no navmesh at the far end (debug.md 16) |
+| Villagers | Inn 19–23, home 23–06 | Inn 18–20, **home from 20:00 (nightfall) to 06:00**, each villager in their own house (7 houses for 7 villagers incl. Mira). If a villager is ever added without a house, placement gives them a shared one, two per house, in turn | At night everyone sat in the one inn for three hours, which looked like the whole village sleeping in one house (user request) |
 | Villagers | Walk everywhere | **AI LOD catch-up**: an unseen villager far from its destination and from the player is moved near the destination; seen villagers always walk | A true-scale walk took six game hours on a 12-minute day (debug.md 15) |
 | Smart Objects | 4 definitions, benches tagged `SO.Market` / `SO.Inn` | 5 definitions: `SOD_Field`, `SOD_Anvil`, `SOD_Well`, `SOD_MarketBench`, `SOD_InnBench`, all using our behavior `BP_GB_UseSlot` (config `BP_GBC_UseSlot`: looping montage, face the object) | The engine's animation behavior did not play the montage here (debug.md 13); every branch first stops the old behavior (debug.md 14) |
 | Bandits | 8 custom BT nodes | 9: `BTS_FocusTarget` added | Moving archers lost their target focus (debug.md 7) |
@@ -308,7 +309,7 @@ Distances in cm, times in seconds (hours where the name says Hour), percentages 
 | Group | Field and value |
 |---|---|
 | Time | DayLengthSeconds 720 · StartHour 7.5 · NightStartHour 20 · NightEndHour 6 |
-| Villager | VillagerWalkSpeed 160 · VillagerRunSpeed 450 · LookAtRange 400 · GreetRange 600 · GreetCooldown 30 · CombatHearingRange 2500 · QuietTimeToReturn 30 · WorkStartHour 6 · MarketStartHour 12 · MarketEndHour 14 · InnStartHour 19 · HomeStartHour 23 · SlotUseTime 40 · SmartObjectSearchRadius 4000 · CatchUpDistance 6000 · CatchUpPlayerDistance 4000 |
+| Villager | VillagerWalkSpeed 160 · VillagerRunSpeed 450 · LookAtRange 400 · GreetRange 600 · GreetCooldown 30 · CombatHearingRange 2500 · QuietTimeToReturn 30 · WorkStartHour 6 · MarketStartHour 12 · MarketEndHour 14 · InnStartHour 18 · HomeStartHour 20 · SlotUseTime 40 · SmartObjectSearchRadius 4000 · CatchUpDistance 6000 · CatchUpPlayerDistance 4000 |
 | Subtitles | SubLineDuration 3.5 · SubMaxLines 2 · SubRange 1500 · SubFullOpacityRange 500 · SubMinOpacity 0.35 |
 | Shop | ShopOpenHour 6 · ShopCommuteLead 1 · ShopCloseHour 20 · ShopRestockHour 6 · ShopSellFactor 0.5 · StartGold 120 · ShopInteractRange 300 · ShopClosedBarkRange 500 |
 | Rook | RookFollowMin 250 · RookFollowMax 500 · RookFollowRequery 0.5 · RookSprintDistance 1200 · RookTeleportDistance 4000 · RookTeleportBehindCamera 700 · RookWalkSpeed 450 · RookSprintSpeed 750 · RookAssistMin 300 · RookAssistMax 600 · RookAttackDamage 8 · RookAttackCooldown 1.5 · RookHealThreshold 0.3 · RookHealCooldown 60 · RookHealAmount 40 · RookStepAsideTrigger 150 · RookStepAsideDistance 250 · RookBarkCooldown 6 · RookSightRadius 2500 · RookLoseSightRadius 3000 · RookHalfAngle 75 |
