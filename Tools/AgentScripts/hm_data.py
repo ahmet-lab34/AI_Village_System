@@ -125,7 +125,7 @@ TUNING = [
     ("Boss", "BossHalfAngle", "float", 70),
 
     ("Player", "PlayerHP", "float", 100), ("Player", "PlayerWalkSpeed", "float", 500),
-    ("Player", "PlayerSprintSpeed", "float", 750), ("Player", "PlayerMeleeDamage", "float", 20),
+    ("Player", "PlayerSprintSpeed", "float", 2250), ("Player", "PlayerMeleeDamage", "float", 20),
     ("Player", "PlayerMeleeRange", "float", 200), ("Player", "PlayerMeleeCooldown", "float", 0.5),
     ("Player", "PlayerBoltDamage", "float", 15), ("Player", "PlayerBoltCooldown", "float", 0.6),
     ("Player", "CombatNoiseRange", "float", 2500),
