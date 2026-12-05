@@ -1,4 +1,5 @@
-"""Layer 2c - world Blueprints: NavArea_Road, NQF_PreferRoad, BP_RoadSegment, BP_NoStandZone, BP_Lamp, BP_TimeOfDay.
+"""Layer 2c - world Blueprints: NavArea_Road, NQF_PreferRoad, BP_RoadSegment, BP_NoStandZone, BP_Lamp, BP_HideBush,
+BP_TimeOfDay.
 Graphs are written with the engine graph DSL (dsl.py). Run inside the editor; idempotent."""
 import importlib
 import json
@@ -111,6 +112,56 @@ def lamp():
     hmlib.compile_bp(bp)
 
 
+def hide_bush():
+    """BP_HideBush: a big bush the player can walk into. Its invisible Cover box blocks only the Visibility trace
+    channel, which AI sight uses, so a bandit outside the bush cannot see a player inside it. Pawns overlap it and
+    walk through; it does not touch the navmesh. A bandit that walks into the bush sees the player (the trace then
+    starts inside the box), and one that watched the player go in keeps seeing them for the first 4 m
+    (BanditAutoSeeRange), so the bush hides you only if they did not see you get in."""
+    bp = W + "/BP_HideBush"
+    hmlib.create_bp(bp, "/Script/Engine.Actor")
+    hmlib.comp(bp, "SceneComponent", "Root")
+    hmlib.comp(bp, "StaticMeshComponent", "Leaves")
+    hmlib.cprop(bp, "Leaves", "StaticMesh", "/Game/Hollowmere/Meshes/SM_Bush.SM_Bush")
+    hmlib.cprop(bp, "Leaves", "RelativeScale3D", "(X=1.25,Y=1.35,Z=1.6)")
+    hmlib.cprop(bp, "Leaves", "bCanEverAffectNavigation", "False")
+    hmlib.collision(bp, "Leaves", "NoCollision")
+    hmlib.comp(bp, "BoxComponent", "Cover")
+    hmlib.cprop(bp, "Cover", "BoxExtent", "(X=140.0,Y=125.0,Z=100.0)")
+    hmlib.cprop(bp, "Cover", "RelativeLocation", "(X=10,Y=10,Z=100)")
+    hmlib.cprop(bp, "Cover", "bHiddenInGame", "True")
+    hmlib.cprop(bp, "Cover", "ShapeColor", "(R=40,G=200,B=60,A=255)")
+    hmlib.cprop(bp, "Cover", "bCanEverAffectNavigation", "False")
+    hmlib.BS.set_root_component(bp, "Root")
+    for c in ("Leaves", "Cover"):
+        hmlib.BS.reparent_component(bp, c, "Root")
+    hmlib.var(bp, "bPlayerIn", "bool", "false")
+    hmlib.func(bp, "Check")
+    hmlib.compile_bp(bp, quiet=True)
+    hmlib.wipe(bp, "EventGraph", keep=())
+    # collision is set at BeginPlay, not in the template: placed instances keep old component values (debug.md)
+    write(bp, "EventGraph", """(event EventBeginPlay
+  (Collision|SetCollisionEnabled :self @Cover :NewType "QueryOnly")
+  (Collision|SetCollisionResponsetoAllChannels :self @Cover :NewResponse "ECR_Ignore")
+  (Collision|SetCollisionResponsetoChannel :self @Cover :Channel "ECC_Visibility" :NewResponse "ECR_Block")
+  (Collision|SetCollisionResponsetoChannel :self @Cover :Channel "ECC_Pawn" :NewResponse "ECR_Overlap")
+  (Utilities|Time|SetTimerbyFunctionName :Object self :FunctionName "Check" :Time 0.2 :bLooping true))""")
+    hmlib.wipe(bp, "Check")
+    # every 0.2 s: is the player inside? (only Cover can overlap: Leaves has no collision) While inside, keep the HUD note up
+    write(bp, "Check", """(fn Check ()
+  (bind pp (Game|GetPlayerPawn :PlayerIndex 0))
+  (bind inside (Collision|IsOverlappingActor :self self :Other pp))
+  (set! bPlayerIn inside)
+  (if (not inside)
+    (return))
+  (bind pl (Utilities|Casting|CastToBP_Player :Object pp)
+    (:then
+      (Class|BPPlayer|Note :self pl :Msg "Hidden in the bush" :Seconds 0.5))
+    (:CastFailed)))""")
+    hmlib.compile_bp(bp)
+    hmlib.save(bp)
+
+
 def time_of_day():
     bp = CORE + "/BP_TimeOfDay"
     hmlib.create_bp(bp, "/Script/Engine.Actor")
@@ -185,7 +236,8 @@ def time_of_day():
     hmlib.compile_bp(bp)
 
 
-STEPS = {"nav": nav_area, "filter": prefer_road_filter, "road": road_segment, "nostand": no_stand, "lamp": lamp, "tod": time_of_day}
+STEPS = {"nav": nav_area, "filter": prefer_road_filter, "road": road_segment, "nostand": no_stand, "lamp": lamp, "hidebush": hide_bush,
+         "tod": time_of_day}
 
 
 def main():

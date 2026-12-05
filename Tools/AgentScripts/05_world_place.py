@@ -1,5 +1,5 @@
 """Layer 2d - place the Hollowmere world into L_Hollowmere (metres in, centimetres out).
-Steps (HM_STEPS): env roads river village farm camp forest ruins. Each step first deletes the
+Steps (HM_STEPS): env roads river village farm camp forest ruins cover. Each step first deletes the
 actors in its own outliner folder, so every step can be re-run on its own."""
 import importlib
 import math
@@ -430,8 +430,22 @@ def step_ruins():
     print("ruins ok")
 
 
+# hiding bushes (BP_HideBush): at the camp entrance, one just inside the camp beside a patrol route, and beside
+# the forest road where patrol A walks; (x, y, yaw) in metres
+COVER_BUSHES = [(229, 68, 10), (226, 92, 70), (238, 105, 140), (243, 64, 35), (124, -254, 0), (171, -257, 55),
+                (140, -236, 120)]
+
+
+def step_cover():
+    clear("World/Cover")
+    cls = bp_class("BP_HideBush")
+    for i, (x, y, yaw) in enumerate(COVER_BUSHES):
+        actor(cls, "HideBush_{}".format(i + 1), "World/Cover", (x, y, gz(x, y) - 0.1), yaw=yaw)
+    print("cover bushes:", len(COVER_BUSHES))
+
+
 STEPS = {"env": step_env, "roads": step_roads, "river": step_river, "village": step_village, "farm": step_farm,
-         "camp": step_camp, "forest": step_forest, "ruins": step_ruins}
+         "camp": step_camp, "forest": step_forest, "ruins": step_ruins, "cover": step_cover}
 
 
 def main():
