@@ -175,6 +175,13 @@ How bugs were found:
 - **Fix:** `OnModifyDamage` caps any hit whose causer is not the player at `HP − 1`. Projectiles pass their shooter as the causer, so a player bolt still counts as the player's.
 - **Check:** PIE test (`wardentest.py`): Warden at 10 HP, Rook hits for 50 twice → 10 → 1 → 1, not dead. The player hits for 5 → dead, +250 gold, Ember unlocked.
 
+### 24. Mira's Goods said OPEN but Mira was not there and said it was closed
+- **Seen:** by the user in play: the sign said OPEN, but at the stall there was no Mira, and she said the shop was closed.
+- **Found with:** a PIE probe of the shop state (`IsOpen`, `VendorReady`, Mira's distance to the stall) while skipping hours.
+- **Cause:** Mira left home only at opening time and the walk takes about 35 game minutes, so the sign turned OPEN while she was still on the road. The sign only checked the hour, not whether Mira was there. A second bug turned up while fixing it: an `IsValid` branch inside `Init` ended the exec chain, so the sign state and the hourly timer never started.
+- **Fix:** on the user's request the shop is now open 06:00–20:00 (closed only at night). Mira leaves `ShopCommuteLead` (1 game hour, DA_AITuning) early; if the game starts in her working time she is placed at the stall (`PlaceVendor`, its own function so `Init` keeps going). The sign now shows OPEN only with Mira at the stall, BACK SOON when she is away during the hours, CLOSED outside them. A "MIRA'S WORKING HOURS" board beside the stall shows the hours, the clock and the state.
+- **Check:** PIE: at 07:30 Mira is 1 m from the stall, sign OPEN, board "06:00 - 20:00 / Now 07:30 / OPEN". Skip to 21:00 → CLOSED on both, Mira walks off. Skip to 04:57 → at 05:48 she is 7 m away and walking in, at 06:40 she is at the stall and the sign is OPEN.
+
 ---
 
 ## Tooling bugs (editor, MCP, Python)

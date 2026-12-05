@@ -12,7 +12,7 @@ import unreal
 # or the label of a target point / None for the PlayerStart (stand there, face its direction).
 PLACES = {
     "village": (None, "the start in the village"),
-    "shop": ("Spot_Shop_Customer", "in front of Mira's stall: press E (open 08:00-20:00)"),
+    "shop": ("Spot_Shop_Customer", "in front of Mira's stall: press E (open 06:00-20:00)"),
     "farm": ((-14.0, 226.0, 2.0, 256.0), "the fields: the farmers work here 06-12 and 14-19"),
     "bridge": ((-120.0, -50.0, -120.0, -110.0), "the only river crossing"),
     "wall": ((72.0, -248.0, 48.6, -259.5), "the Old Wall: road patrol B walks along it and takes the drop (Nav Link)"),

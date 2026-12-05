@@ -75,7 +75,9 @@ TUNING = [
     ("Subtitles", "SubRange", "float", 1500), ("Subtitles", "SubFullOpacityRange", "float", 500),
     ("Subtitles", "SubMinOpacity", "float", 0.35),
 
-    ("Shop", "ShopOpenHour", "float", 8), ("Shop", "ShopCloseHour", "float", 20),
+    ("Shop", "ShopOpenHour", "float", 6), ("Shop", "ShopCloseHour", "float", 20),
+    # game hours Mira leaves home before opening, so she is at the stall when the sign turns OPEN
+    ("Shop", "ShopCommuteLead", "float", 1.0),
     ("Shop", "ShopRestockHour", "int", 6), ("Shop", "ShopSellFactor", "float", 0.5),
     ("Shop", "StartGold", "int", 120), ("Shop", "ShopInteractRange", "float", 300),
     ("Shop", "ShopClosedBarkRange", "float", 500),
@@ -153,7 +155,7 @@ _B = [
     ("Mira", "Bark.Shop.Buy", "Pleasure doing business."),
     ("Mira", "Bark.Shop.Sell", "I can find a use for that."),
     ("Mira", "Bark.Shop.NotEnoughGold", "You're short on coin, friend."),
-    ("Mira", "Bark.Shop.Closed", "We're closed. Come back after eight."),
+    ("Mira", "Bark.Shop.Closed", "We're closed. Come back at six in the morning."),
     ("Mira", "Bark.Shop.Closed", "Shop's shut for the night."),
     ("Mira", "Bark.Shop.Ember", "The Warden's ember... you really did it."),
 

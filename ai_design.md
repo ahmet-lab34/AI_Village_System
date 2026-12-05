@@ -100,7 +100,8 @@ DGD727 · Week 10 · Lab Task 07 · Unreal Engine 5.8 · built with an agent thr
 
 | Rule | Number |
 |---|---|
-| Opening hours | **08:00–20:00**. Outside: sign shows CLOSED; Mira says a "closed" line when the player comes within 5 m |
+| Opening hours | **06:00–20:00** (all day, closed at night; changed from 08:00 on the user's request). Mira leaves home `ShopCommuteLead` (1 game hour) early so she is at the stall when it opens; if the game starts in her working time she starts at the stall. Sign: OPEN (Mira there), BACK SOON (open hours but Mira away), CLOSED. Outside the hours Mira says a "closed" line when the player comes within 5 m |
+| Hours board | "MIRA'S WORKING HOURS" board beside the stall: the hours from DA_AITuning, the game clock and the state, refreshed every second |
 | Interact | Press **E** within 3 m of Mira while open → `WBP_Shop` |
 | Items | **8 rows in DT_Items** (Name, Icon, BuyPrice, StartStock) + 1 locked row (Warden's Ember) unlocked when the Warden dies |
 | Buy / sell | Sell price = **50 %** of buy price. Gold shown on the HUD. Start gold 120 |
@@ -265,7 +266,7 @@ What changed while building, and why. Every change has a debug.md entry or a rea
 | Warden | — | While dormant the brain writes neutral inputs (`DistM` 99, ready flags 0); the dormant Warden takes no damage and turns to watch the player approach | Stale inputs from the last fight (debug.md 21); no cheese from outside the arena |
 | Warden | Summon 2 bandits | 1 melee bandit + 1 archer (`SummonCount` 2) at two summon spots; they fight the player and stay after the Warden dies; a reset removes them | A mixed pair forces the player to move |
 | Arena | Gate closes, opens on death | `BP_BossArena` checks every 0.2 s: the fight starts within 26 m (height difference < 8 m); it **resets** when the player dies or goes beyond 32 m (full HP, phase 1, dormant, gate open); the death opens the gate and pays the reward | A fair retry instead of a half-dead boss |
-| Data | Numbers in DA_AITuning | 116 fields. 8 were added at the end (Rook/Boss sight radii and angles, bandit flee distances) so that **every** asset-held number is in DA_AITuning and `sync_tuning.py` can check it | The last literals in the build scripts |
+| Data | Numbers in DA_AITuning | 117 fields (ShopCommuteLead added later). 8 were added at the end (Rook/Boss sight radii and angles, bandit flee distances) so that **every** asset-held number is in DA_AITuning and `sync_tuning.py` can check it | The last literals in the build scripts |
 | World | Lamps light the village at night | The lamp head and light now sit on the 3 m post | The scaled post was the Blueprint's root and lifted them to 9 m (debug.md tooling table) |
 
 **Known limits (kept on purpose):**
@@ -283,7 +284,7 @@ What changed while building, and why. Every change has a debug.md entry or a rea
 | AIPerception | `AIC_Bandit` sight + hearing + damage, `AIC_Villager` hearing, `AIC_Rook` sight, `AIC_Warden` sight |
 | ≥ 2 Smart Object types | 5 definitions (above); the six villagers claim, use and release them through the 12-minute day |
 | Gameplay tags | 69: `AI.State.*` 7, `AI.Villager.*` 5, `AI.Rook.*` 5, `AI.Boss.*` 5 (Phase1–3, Stunned, Enraged), `Bark.*` 40, `Noise.*` 2, `SO.*` 5 |
-| Data | `DA_AITuning` (116 fields), `DT_Barks` (54 lines, 5 speakers), `DT_Items` (8 items + the locked Warden's Ember); `sync_tuning.py` keeps perception and EQS in step with DA_AITuning |
+| Data | `DA_AITuning` (117 fields), `DT_Barks` (54 lines, 5 speakers), `DT_Items` (8 items + the locked Warden's Ember); `sync_tuning.py` keeps perception and EQS in step with DA_AITuning |
 
 ### 10.3 DA_AITuning values as built
 
@@ -294,7 +295,7 @@ Distances in cm, times in seconds (hours where the name says Hour), percentages 
 | Time | DayLengthSeconds 720 · StartHour 7.5 · NightStartHour 20 · NightEndHour 6 |
 | Villager | VillagerWalkSpeed 160 · VillagerRunSpeed 450 · LookAtRange 400 · GreetRange 600 · GreetCooldown 30 · CombatHearingRange 2500 · QuietTimeToReturn 30 · WorkStartHour 6 · MarketStartHour 12 · MarketEndHour 14 · InnStartHour 19 · HomeStartHour 23 · SlotUseTime 40 · SmartObjectSearchRadius 4000 · CatchUpDistance 6000 · CatchUpPlayerDistance 4000 |
 | Subtitles | SubLineDuration 3.5 · SubMaxLines 2 · SubRange 1500 · SubFullOpacityRange 500 · SubMinOpacity 0.35 |
-| Shop | ShopOpenHour 8 · ShopCloseHour 20 · ShopRestockHour 6 · ShopSellFactor 0.5 · StartGold 120 · ShopInteractRange 300 · ShopClosedBarkRange 500 |
+| Shop | ShopOpenHour 6 · ShopCommuteLead 1 · ShopCloseHour 20 · ShopRestockHour 6 · ShopSellFactor 0.5 · StartGold 120 · ShopInteractRange 300 · ShopClosedBarkRange 500 |
 | Rook | RookFollowMin 250 · RookFollowMax 500 · RookFollowRequery 0.5 · RookSprintDistance 1200 · RookTeleportDistance 4000 · RookTeleportBehindCamera 700 · RookWalkSpeed 450 · RookSprintSpeed 750 · RookAssistMin 300 · RookAssistMax 600 · RookAttackDamage 8 · RookAttackCooldown 1.5 · RookHealThreshold 0.3 · RookHealCooldown 60 · RookHealAmount 40 · RookStepAsideTrigger 150 · RookStepAsideDistance 250 · RookBarkCooldown 6 · RookSightRadius 2500 · RookLoseSightRadius 3000 · RookHalfAngle 75 |
 | Bandit | BanditSightRadius 1500 · BanditLoseSightRadius 2000 · BanditHalfAngle 70 · BanditHearingRange 2000 · BanditMaxAge 5 · BanditSuspiciousTime 2 · BanditSearchTime 20 · BanditSearchRadius 800 · BanditMaxMeleeTokens 2 · BanditMeleeRange 180 · BanditMeleeDamage 10 · BanditMeleeCooldown 1.2 · BanditCircleMin 400 · BanditCircleMax 700 · BanditCoverRadius 1000 · BanditCoverHoldTime 3 · ArcherMin 1000 · ArcherMax 1500 · ArrowDamage 8 · ArcherFireInterval 2 · ArrowSpeed 2500 · AlertNoiseRange 2000 · RetreatHealthPct 0.2 · RetreatAllyRadius 1000 · BanditHP 60 · ArcherHP 40 · BanditPatrolSpeed 200 · BanditCombatSpeed 450 · BanditFleeMin 1000 · BanditFleeMax 2000 |
 | Boss | BossHP 600 · BossPhase2Pct 0.6 · BossPhase3Pct 0.3 · SlamRadius 400 · SlamTelegraph 0.8 · SlamDamage 25 · SlamCooldown 4 · ChargeSpeed 1400 · ChargeTelegraph 0.6 · ChargeMaxTime 2 · ChargeDamage 20 · StunTime 2 · VulnerableMultiplier 2 · ChargeCooldown 7 · ThrowMinRange 800 · ThrowDamage 15 · ThrowCooldown 5 · SummonCount 2 · EnrageSpeedMultiplier 1.25 · BossWalkSpeed 300 · BossRewardGold 250 · BossSightRadius 3500 · BossLoseSightRadius 4000 · BossHalfAngle 70 |

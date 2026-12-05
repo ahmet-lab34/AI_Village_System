@@ -53,7 +53,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | 4 | `ccae94f` | 12-04 18:51 | Player, HUD, subtitles, barker, projectile, game mode with attack tokens | PIE screenshots |
 | 5 | `98d9cd1` | 12-04 22:54 | Bandit squad: `BT_Bandit` + 9 custom nodes, 5 EQS queries, perception, tokens | Gameplay Debugger + probes (debug.md 1–10) |
 | 6 | `e4d2f01` | 12-05 08:22 | Villagers: schedules, Smart Objects, flee, greet, AI LOD catch-up | `vill.py` (debug.md 11–16) |
-| 7 | `4baed4f` | 12-05 08:46 | Mira's Goods: open/closed, buy/sell, stock, restock, Ember lock | `shoptest.py`: closed at 07:30, open after 08:00, buy, sell, not enough gold, sold out, restock, Ember after unlock |
+| 7 | `4baed4f` | 12-05 08:46 | Mira's Goods: open/closed, buy/sell, stock, restock, Ember lock | `shoptest.py`: closed at 07:30, open after 08:00 (hours later changed to 06:00-20:00, see debug.md), buy, sell, not enough gold, sold out, restock, Ember after unlock |
 | 8 | `5c10242` | 12-05 09:05 | Rook: follow spot, sprint, teleport, commands, assist, heal, step aside | `rooktest.py` (debug.md 18–20) |
 | 9 | `fff10af` | 12-05 10:09 | The Warden: `ST_Warden` utility, `STT_WardenBrain`, `STT_WardenAct`, `BP_BossArena` | `wardentest.py`: dormant and invulnerable, wake at 20 m, gate, utility choices, slam and charge telegraphs, wall stun ×2, phase 2 throw, phase 3 enrage + summon, death bark, reward + Ember, reset on player death (debug.md 21–22) |
 | 10 | `98ff0a9` | 12-05 13:46 | `sync_tuning.py`; stale-signature fix; only the player kills the Warden; lamp root fix; Rook spawn in view | sync check/apply in PIE, editor restart, Rook hits leave the Warden at 1 HP |
@@ -69,7 +69,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | Perception | `AIC_Bandit`, `AIC_Villager`, `AIC_Rook`, `AIC_Warden` | Gameplay Debugger Perception category: sight cone and hearing range |
 | ≥ 2 Smart Object types | 5 `SOD_*` definitions | villagers at the fields, anvils, well, market and inn benches |
 | Gameplay tags | 69 tags (`AI.State.*`, `AI.Boss.*`, `Bark.*` …) | `wardentest.py info` prints `AI.Boss.*`; tags change with the bark subtitles |
-| DA_AITuning + DataTables | `DA_AITuning` (116 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
+| DA_AITuning + DataTables | `DA_AITuning` (117 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
 
 ## How the work was done
 

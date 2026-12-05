@@ -111,6 +111,11 @@ def make_assets():
     hmlib.comp(SHOP, "TextRenderComponent", "Sign")
     BS.set_root_component(SHOP, "Root")
     BS.reparent_component(SHOP, "Sign", "Root")
+    # "Mira's working hours" board beside the stall: post, board and a text with the hours and the clock
+    for c, cls in (("HoursPost", "StaticMeshComponent"), ("HoursBoard", "StaticMeshComponent"),
+                   ("HoursText", "TextRenderComponent")):
+        hmlib.comp(SHOP, cls, c)
+        BS.reparent_component(SHOP, c, "Root")
     print([(c.component_name, c.attach_parent) for c in BS.get_component_hierarchy(SHOP)])
     hmlib.compile_bp(SHOP, quiet=True)
 
@@ -127,7 +132,8 @@ SHOP_FUNCS = (("Init", (), (), False), ("Restock", (), (), False), ("HourCheck",
               ("Buy", (("P", "BP_Player_C"), ("Index", "int")), (("Ok", "bool"), ("Msg", "text")), False),
               ("Sell", (("P", "BP_Player_C"), ("Index", "int")), (("Ok", "bool"), ("Msg", "text")), False),
               ("VendorSay", (("EventName", "name"),), (), False),
-              ("UnlockLocked", (), (), False), ("UpdateSign", (), (), False))
+              ("UnlockLocked", (), (), False), ("UpdateSign", (), (), False), ("UpdatePanel", (), (), False),
+              ("PlaceVendor", (), (), False))
 
 SHOPUI_FUNCS = (("Init", (("P", "BP_Player_C"), ("S", "BP_Shop_C")), (), False), ("Refresh", (), (), False),
                 ("MoveSel", (("Delta", "int"),), (), False), ("DoBuy", (), (), False), ("DoSell", (), (), False),
@@ -266,6 +272,21 @@ def shop_defaults():
     hmlib.cprop(bp, "Sign", "WorldSize", "34.0")
     hmlib.cprop(bp, "Sign", "Text", 'NSLOCTEXT("Hollowmere", "ShopSign", "MIRA\'S GOODS")')
     hmlib.cprop(bp, "Sign", "TextRenderColor", "(R=255,G=220,B=120,A=255)")
+    # board: front edge of the stall (+X faces the square), 3.4 m to the side
+    hmlib.cprop(bp, "HoursPost", "StaticMesh", "/Engine/BasicShapes/Cube.Cube")
+    hmlib.cprop(bp, "HoursPost", "RelativeLocation", "(X=180,Y=360,Z=60)")
+    hmlib.cprop(bp, "HoursPost", "RelativeScale3D", "(X=0.12,Y=0.12,Z=1.2)")
+    hmlib.cprop(bp, "HoursPost", "OverrideMaterials", "(/Game/Hollowmere/Materials/MI_Wood.MI_Wood)")
+    hmlib.cprop(bp, "HoursBoard", "StaticMesh", "/Engine/BasicShapes/Cube.Cube")
+    hmlib.cprop(bp, "HoursBoard", "RelativeLocation", "(X=180,Y=360,Z=185)")
+    hmlib.cprop(bp, "HoursBoard", "RelativeScale3D", "(X=0.08,Y=2.3,Z=1.45)")
+    hmlib.cprop(bp, "HoursBoard", "OverrideMaterials", "(/Game/Hollowmere/Materials/MI_Wood.MI_Wood)")
+    hmlib.cprop(bp, "HoursText", "RelativeLocation", "(X=186,Y=360,Z=185)")
+    hmlib.cprop(bp, "HoursText", "HorizontalAlignment", "EHTA_Center")
+    hmlib.cprop(bp, "HoursText", "VerticalAlignment", "EVRTA_TextCenter")
+    hmlib.cprop(bp, "HoursText", "WorldSize", "22.0")
+    hmlib.cprop(bp, "HoursText", "TextRenderColor", "(R=255,G=235,B=190,A=255)")
+    hmlib.cprop(bp, "HoursText", "Text", 'NSLOCTEXT("Hollowmere", "ShopHours", "MIRA\'S WORKING HOURS")')
 
 
 SHOP_JOBS = [
@@ -281,8 +302,23 @@ SHOP_JOBS = [
   (set! RowNames (DataTable|GetDataTableRowNames :Table "$DT_ITEMS"))
   (CallFunction|Restock)
   (set! RestockDay (Class|BPTimeOfDay|GetDay :self @TOD))
+  (CallFunction|PlaceVendor)
   (CallFunction|UpdateSign)
+  (CallFunction|UpdatePanel)
   (Utilities|Time|SetTimerbyFunctionName :Object self :FunctionName "HourCheck" :Time 1.0 :bLooping true))"""),
+
+    # if the game starts in Mira's working time, she starts at her stall (otherwise she walks there on schedule).
+    # Kept in its own function: an IsValid branch inside Init ended Init's exec chain, so the sign and timer never ran.
+    F(SHOP, "PlaceVendor", """(fn PlaceVendor ()
+  (bind h0 (Class|BPTimeOfDay|GetHours :self @TOD))
+  (if (not (and (>= h0 (- T.ShopOpenHour T.ShopCommuteLead)) (< h0 T.ShopCloseHour)))
+    (return))
+  (bind ws (Class|BPVillager|GetWorkSpot :self @Vendor))
+  (Utilities|IsValid ws
+    (:"Is Valid"
+      (Transformation|Teleport :self @Vendor :DestLocation (+ (Transformation|GetActorLocation :self ws) (Math|Vector|MakeVector 0.0 0.0 10.0))
+         :DestRotation (Transformation|GetActorRotation :self ws)))
+    (:"Is Not Valid")))"""),
 
     F(SHOP, "Restock", """(fn Restock ()
   (Utilities|Array|Clear @Stock)
@@ -301,7 +337,8 @@ SHOP_JOBS = [
   (if (and (!= day @RestockDay) (>= h T.ShopRestockHour))
     (set! RestockDay day)
     (CallFunction|Restock))
-  (CallFunction|UpdateSign))"""),
+  (CallFunction|UpdateSign)
+  (CallFunction|UpdatePanel))"""),
 
     F(SHOP, "IsOpen", """(fn IsOpen ()
   (bind h (Class|BPTimeOfDay|GetHours :self @TOD))
@@ -380,16 +417,38 @@ SHOP_JOBS = [
     # the sign only changes when the open state changes (SignState -1 = not drawn yet).
     # TextRender SetText takes the text by reference, so a literal has to come from MakeLiteralText
     F(SHOP, "UpdateSign", """(fn UpdateSign ()
-  (bind s (select (CallFunction|IsOpen) 1 0))
+  (bind open (CallFunction|IsOpen))
+  (bind ready (CallFunction|VendorReady))
+  (bind s (select open (select ready 1 2) 0))
   (if (== s @SignState)
     (return))
   (set! SignState s)
   (if (== s 1)
     (Rendering|Components|TextRender|SetText :self @Sign :Value (Utilities|Text|MakeLiteralText :Value "MIRA'S GOODS<br>OPEN"))
     (Rendering|Components|TextRender|SetTextRenderColor :self @Sign :Value (Utilities|Struct|MakeColor :R 120 :G 255 :B 120 :A 255))
-    (else
-      (Rendering|Components|TextRender|SetText :self @Sign :Value (Utilities|Text|MakeLiteralText :Value "MIRA'S GOODS<br>CLOSED"))
-      (Rendering|Components|TextRender|SetTextRenderColor :self @Sign :Value (Utilities|Struct|MakeColor :R 255 :G 90 :B 70 :A 255)))))"""),
+    (return))
+  (if (== s 2)
+    (Rendering|Components|TextRender|SetText :self @Sign :Value (Utilities|Text|MakeLiteralText :Value "MIRA'S GOODS<br>BACK SOON"))
+    (Rendering|Components|TextRender|SetTextRenderColor :self @Sign :Value (Utilities|Struct|MakeColor :R 255 :G 200 :B 80 :A 255))
+    (return))
+  (Rendering|Components|TextRender|SetText :self @Sign :Value (Utilities|Text|MakeLiteralText :Value "MIRA'S GOODS<br>CLOSED"))
+  (Rendering|Components|TextRender|SetTextRenderColor :self @Sign :Value (Utilities|Struct|MakeColor :R 255 :G 90 :B 70 :A 255)))"""),
+
+    # the board beside the stall: working hours from DA_AITuning, the game clock and the state
+    F(SHOP, "UpdatePanel", """(fn UpdatePanel ()
+  (bind h (Class|BPTimeOfDay|GetHours :self @TOD))
+  (bind hh (Math|Float|Floor h))
+  (bind mm (Math|Float|Floor (* (- h hh) 60.0)))
+  (bind hs (Utilities|String|ToString(Text) (Utilities|Text|ToText(Integer) hh :MinimumIntegralDigits 2)))
+  (bind ms (Utilities|String|ToString(Text) (Utilities|Text|ToText(Integer) mm :MinimumIntegralDigits 2)))
+  (bind o (Utilities|String|ToString(Text) (Utilities|Text|ToText(Integer) (Math|Float|Floor T.ShopOpenHour) :MinimumIntegralDigits 2)))
+  (bind c (Utilities|String|ToString(Text) (Utilities|Text|ToText(Integer) (Math|Float|Floor T.ShopCloseHour) :MinimumIntegralDigits 2)))
+  (bind open (CallFunction|IsOpen))
+  (bind ready (CallFunction|VendorReady))
+  (bind st (select open (select ready "OPEN" "OPEN - Mira will be right back") "CLOSED"))
+  (bind line1 (Utilities|String|Append "MIRA'S WORKING HOURS<br>" (Utilities|String|Append o (Utilities|String|Append ":00 - " (Utilities|String|Append c ":00<br>")))))
+  (bind line2 (Utilities|String|Append "Now " (Utilities|String|Append hs (Utilities|String|Append ":" (Utilities|String|Append ms (Utilities|String|Append "<br>" st))))))
+  (Rendering|Components|TextRender|SetText :self @HoursText :Value (Utilities|Text|ToText(String) (Utilities|String|Append line1 line2))))"""),
     CMP(SHOP),
 ]
 

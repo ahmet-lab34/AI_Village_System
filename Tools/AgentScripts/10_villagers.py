@@ -554,10 +554,11 @@ NODE_JOBS = [
       (CallFunction|Decide :C c))
     (:CastFailed)))"""),
 
-    # hour bands from DA_AITuning; Mira (Vendor) keeps the shop's opening hours and goes to the inn after
+    # hour bands from DA_AITuning; Mira (Vendor) keeps the shop's opening hours (leaving home ShopCommuteLead
+    # hours early, so she is at the stall when it opens) and goes to the inn after
     F(node("BTS_VillagerSchedule"), "ActivityFor", """(fn ActivityFor (Hour Job)
   (if (== Job 3)
-    (if (and (>= Hour T.ShopOpenHour) (< Hour T.ShopCloseHour))
+    (if (and (>= Hour (- T.ShopOpenHour T.ShopCommuteLead)) (< Hour T.ShopCloseHour))
       (return 0))
     (if (and (>= Hour T.ShopCloseHour) (< Hour T.HomeStartHour))
       (return 2))
