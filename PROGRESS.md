@@ -69,7 +69,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | Perception | `AIC_Bandit`, `AIC_Villager`, `AIC_Rook`, `AIC_Warden` | Gameplay Debugger Perception category: sight cone and hearing range |
 | ≥ 2 Smart Object types | 5 `SOD_*` definitions | villagers at the fields, anvils, well, market and inn benches |
 | Gameplay tags | 69 tags (`AI.State.*`, `AI.Boss.*`, `Bark.*` …) | `wardentest.py info` prints `AI.Boss.*`; tags change with the bark subtitles |
-| DA_AITuning + DataTables | `DA_AITuning` (121 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
+| DA_AITuning + DataTables | `DA_AITuning` (122 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
 
 ## How the work was done
 

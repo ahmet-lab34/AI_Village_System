@@ -125,14 +125,16 @@ BASE_FUNCS = (("OnSetup", (), ()), ("OnTick", (("Dt", "float"),), ()),
               ("ReceiveCommand", (("Cmd", "int"),), ()), ("OnDealtDamage", (("Target", "Actor"),), ()),
               ("HealBy", (("Amount", "float"),), ()), ("EmitNoise", (("Tag", "name"), ("Range", "float")), ()),
               ("HPRatio", (), (("Ratio", "float"),)), ("SetSpeedScale", (("Scale", "float"),), ()),
-              ("ShowHPBar", (("Seconds", "float"),), ()), ("UpdateHPBar", (), ()), ("CheckSeesPlayer", (), ()), ("SetupHPBar", (), ()))
+              ("ShowHPBar", (("Seconds", "float"),), ()), ("UpdateHPBar", (), ()), ("CheckSeesPlayer", (), ()), ("SetupHPBar", (), ()),
+              ("SetupNameTag", (), ()), ("UpdateNameTag", (), ()))
 
 
 def sig_base():
     for n, t, d in (("HP", "float", "100.0"), ("MaxHP", "float", "100.0"), ("bDead", "bool", "false"),
                     ("Team", "int", "2"), ("WalkSpeed", "float", "200.0"), ("RunSpeed", "float", "450.0"),
                     ("HomeLocation", "FVector", ""), ("bRunning", "bool", "false"), ("SpeedScale", "float", "1.0"),
-                    ("HPBarUntil", "float", "0.0"), ("NextHPCheck", "float", "0.0")):
+                    ("HPBarUntil", "float", "0.0"), ("NextHPCheck", "float", "0.0"),
+                    ("bShowNameTag", "bool", "true"), ("NextNameCheck", "float", "0.0")):
         hmlib.var(BASE, n, t, d)
     hmlib.var(BASE, "DisplayName", "text", "", editable=True, category="Default")
     hmlib.var(BASE, "SpeakerId", "name", "Villager", editable=True, category="Default")
@@ -143,6 +145,8 @@ def sig_base():
     hmlib.comp(BASE, "NavigationInvokerComponent", "Invoker")
     # health bar over enemies (Team 1), shown while they see the player and for a while after a hit
     hmlib.comp(BASE, "WidgetComponent", "HPBarWidget")
+    # name tag over every NPC (the player turns it off), shown within NameTagRange
+    hmlib.comp(BASE, "WidgetComponent", "NameWidget")
     for f, ins, outs in BASE_FUNCS:
         hmlib.func(BASE, f, ins, outs, strict=True)
     hmlib.compile_bp(BASE, quiet=True)
@@ -232,7 +236,30 @@ def enemy_hp_widget():
     hmlib.compile_bp(w)
 
 
-SIGS = [enemy_hp_widget, sig_barker, sig_hud_vars, sig_base, sig_player, sig_hud_funcs, sig_misc]
+def name_tag_widget():
+    """WBP_NameTag: one centred text with a shadow; BP_HMCharacter's NameWidget shows it over NPCs."""
+    w = UI + "/WBP_NameTag"
+    hmlib.create_bp(w, "", kind="widget")
+    WS = unreal.WidgetService
+    if not WS.widget_exists(w, "NameText"):
+        r = WS.add_component(w, "TextBlock", "NameText", "")
+        if not r.success:
+            print("  !! add NameText", r.error_message)
+    for k, v in (("Font", FONT.format(face="Bold", size=13)), ("Justification", "Center"),
+                 ("ShadowOffset", "(X=1.2,Y=1.2)"), ("ShadowColorAndOpacity", "(R=0,G=0,B=0,A=0.9)"),
+                 ("Text", "Name")):
+        if not WS.set_property(w, "NameText", k, v):
+            print("  !! set NameText", k, v)
+    hmlib.func(w, "SetName", [("Name", "text"), ("Color", "FLinearColor")], strict=True)
+    hmlib.compile_bp(w, quiet=True)
+    hmlib.wipe(w, "SetName")
+    write(w, "SetName", """(fn SetName (Name Color)
+  (Widget|SetText(Text) :self @WBP_NameTag:NameText :InText Name)
+  (Class|Text|SetColorandOpacity :self @WBP_NameTag:NameText :ColorAndOpacity (Utilities|Struct|MakeSlateColor :SpecifiedColor Color)))""")
+    hmlib.compile_bp(w)
+
+
+SIGS = [enemy_hp_widget, name_tag_widget, sig_barker, sig_hud_vars, sig_base, sig_player, sig_hud_funcs, sig_misc]
 
 
 # ----------------------------------------------------------------------------- barker
@@ -342,10 +369,12 @@ CHAR_JOBS = [
   (CallFunction|ApplyTint)
   (CallFunction|SetRunning :Run false)
   (CallFunction|SetupHPBar)
+  (CallFunction|SetupNameTag)
   (CallFunction|OnSetup))
 
 (event EventTick (DeltaSeconds)
   (CallFunction|UpdateHPBar)
+  (CallFunction|UpdateNameTag)
   (if (not @bDead)
     (CallFunction|OnTick :Dt DeltaSeconds)))
 
@@ -454,6 +483,41 @@ CHAR_JOBS = [
   (bind wd (UserInterface|CreateWidget :Class "/Game/Hollowmere/UI/WBP_EnemyHP.WBP_EnemyHP_C" :OwningPlayer (Game|GetPlayerController :PlayerIndex 0)))
   (UserInterface|SetWidget :self @HPBarWidget :Widget wd))"""),
 
+    # name over the head: red for enemies, blue for Rook, warm white for villagers and Mira; set up at
+    # runtime for the same reason as the health bar (placed instances keep old component defaults)
+    F(BASE, "SetupNameTag", """(fn SetupNameTag ()
+  (Rendering|SetVisibility :self @NameWidget :bNewVisibility false)
+  (if (not @bShowNameTag)
+    (return))
+  (UserInterface|SetWidgetSpace :self @NameWidget :NewSpace "Screen")
+  (UserInterface|SetDrawSize :self @NameWidget :Size (Math|Vector2D|MakeVector2D 220.0 24.0))
+  (bind z (select (== @Team 1) 140.0 120.0))
+  (Transformation|SetRelativeLocation :self @NameWidget :NewLocation (Math|Vector|MakeVector 0.0 0.0 z))
+  (bind wd (UserInterface|CreateWidget :Class "/Game/Hollowmere/UI/WBP_NameTag.WBP_NameTag_C" :OwningPlayer (Game|GetPlayerController :PlayerIndex 0)))
+  (UserInterface|SetWidget :self @NameWidget :Widget wd)
+  (bind tag (Utilities|Casting|CastToWBP_NameTag :Object wd)
+    (:then
+      (if (== @Team 1)
+        (Class|WBPNameTag|SetName :self tag :Name @DisplayName :Color (Utilities|Struct|MakeLinearColor :R 1.0 :G 0.42 :B 0.36 :A 1.0))
+        (return))
+      (if (== @Team 0)
+        (Class|WBPNameTag|SetName :self tag :Name @DisplayName :Color (Utilities|Struct|MakeLinearColor :R 0.55 :G 0.78 :B 1.0 :A 1.0))
+        (return))
+      (Class|WBPNameTag|SetName :self tag :Name @DisplayName :Color (Utilities|Struct|MakeLinearColor :R 1.0 :G 0.95 :B 0.82 :A 1.0)))
+    (:CastFailed)))"""),
+
+    # every 0.25 s: visible while alive and within NameTagRange of the player
+    F(BASE, "UpdateNameTag", """(fn UpdateNameTag ()
+  (if (not @bShowNameTag)
+    (return))
+  (bind now (Utilities|Time|GetGameTimeinSeconds))
+  (if (< now @NextNameCheck)
+    (return))
+  (set! NextNameCheck (+ now 0.25))
+  (bind player (Game|GetPlayerCharacter :PlayerIndex 0))
+  (bind d (Transformation|GetDistanceTo :self self :OtherActor player))
+  (Rendering|SetVisibility :self @NameWidget :bNewVisibility (and (not @bDead) (< d T.NameTagRange))))"""),
+
     F(BASE, "ShowHPBar", """(fn ShowHPBar (Seconds)
   (bind now (Utilities|Time|GetGameTimeinSeconds))
   (set! HPBarUntil (Math|Float|Max(Float) @HPBarUntil (+ now Seconds))))"""),
@@ -499,6 +563,7 @@ CHAR_JOBS = [
 # ----------------------------------------------------------------------------- player
 def player_defaults():
     bp = PLAYER
+    hmlib.set_cdo(bp, "bShowNameTag", "False")   # no name tag over the player
     hmlib.cprop(bp, "CameraBoom", "TargetArmLength", "380.0")
     hmlib.cprop(bp, "CameraBoom", "bUsePawnControlRotation", "True")
     hmlib.cprop(bp, "CameraBoom", "SocketOffset", "(X=0,Y=55,Z=65)")

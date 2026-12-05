@@ -133,6 +133,8 @@ TUNING = [
     ("Player", "PlayerOffRoadFactor", "float", 0.5),
     # seconds an enemy health bar stays up after a hit or after the enemy last saw the player
     ("Bandit", "EnemyHPBarTime", "float", 4.0),
+    # name tags over NPCs are shown within this distance of the player (cm)
+    ("Villager", "NameTagRange", "float", 2500),
     # NQF_PreferRoad (villagers, Mira, Rook): path cost per metre off-road and on the road. Asset data, written
     # by 04_world_bps.py "filter" (a nav query filter cannot read DA_AITuning at runtime)
     ("Villager", "NavOffRoadCost", "float", 8.0), ("Villager", "NavRoadCost", "float", 1.0),

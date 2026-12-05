@@ -170,6 +170,7 @@ Camp: 5 bandits (4 melee + 1 archer). Forest road: 2 road patrols. Total 7.
 
 - In the ruins arena. The **gate closes** when the player enters (`BP_BossArena`), the **boss HP bar** appears at the top of the HUD.
 - **Enemy health bars (all enemies, Team 1):** a small red bar (`WBP_EnemyHP`, screen-space widget component on `BP_HMCharacter`) over the enemy while it sees the player (the player is among its AI perception's currently perceived actors by sight, checked every 0.25 s) and for `EnemyHPBarTime` (4 s) after it is hit or last saw the player.
+- **Name tags (every NPC, not the player):** the character's `DisplayName` over its head (`WBP_NameTag`, screen-space widget component `NameWidget`), red for enemies (above their health bar), blue for Rook, warm white for villagers and Mira; shown within `NameTagRange` (25 m), hidden when dead.
 - HP 600. **Phases:** 1 = 100–60 %, 2 = 60–30 %, 3 = 30–0 %.
 
 | Attack | What happens | When | Cooldown |
@@ -236,6 +237,7 @@ Camp: 5 bandits (4 melee + 1 archer). Forest road: 2 road patrols. Total 7.
 | Player | OffRoadFactor | 0.5 |
 | Enemies | EnemyHPBarTime (s a health bar stays after a hit or after the enemy last saw the player) | 4 |
 | Villagers / Mira / Rook | NavOffRoadCost / NavRoadCost (NQF_PreferRoad) | 8 / 1 |
+| All NPCs | NameTagRange (cm) | 2500 |
 
 ## 9. Build order (one layer at a time, test after each)
 
@@ -273,7 +275,7 @@ What changed while building, and why. Every change has a debug.md entry or a rea
 | Warden | — | While dormant the brain writes neutral inputs (`DistM` 99, ready flags 0); the dormant Warden takes no damage and turns to watch the player approach | Stale inputs from the last fight (debug.md 21); no cheese from outside the arena |
 | Warden | Summon 2 bandits | 1 melee bandit + 1 archer (`SummonCount` 2) at two summon spots; they fight the player and stay after the Warden dies; a reset removes them | A mixed pair forces the player to move |
 | Arena | Gate closes, opens on death | `BP_BossArena` checks every 0.2 s: the fight starts within 26 m (height difference < 8 m); it **resets** when the player dies or goes beyond 32 m (full HP, phase 1, dormant, gate open); the death opens the gate and pays the reward | A fair retry instead of a half-dead boss |
-| Data | Numbers in DA_AITuning | 121 fields (ShopCommuteLead, PlayerOffRoadFactor, EnemyHPBarTime, NavOffRoadCost and NavRoadCost added later). 8 were added at the end (Rook/Boss sight radii and angles, bandit flee distances) so that **every** asset-held number is in DA_AITuning and `sync_tuning.py` can check it | The last literals in the build scripts |
+| Data | Numbers in DA_AITuning | 122 fields (ShopCommuteLead, PlayerOffRoadFactor, EnemyHPBarTime, NavOffRoadCost, NavRoadCost and NameTagRange added later). 8 were added at the end (Rook/Boss sight radii and angles, bandit flee distances) so that **every** asset-held number is in DA_AITuning and `sync_tuning.py` can check it | The last literals in the build scripts |
 | World | Lamps light the village at night | The lamp head and light now sit on the 3 m post | The scaled post was the Blueprint's root and lifted them to 9 m (debug.md tooling table) |
 
 **Known limits (kept on purpose):**
@@ -291,7 +293,7 @@ What changed while building, and why. Every change has a debug.md entry or a rea
 | AIPerception | `AIC_Bandit` sight + hearing + damage, `AIC_Villager` hearing, `AIC_Rook` sight, `AIC_Warden` sight |
 | ≥ 2 Smart Object types | 5 definitions (above); the six villagers claim, use and release them through the 12-minute day |
 | Gameplay tags | 69: `AI.State.*` 7, `AI.Villager.*` 5, `AI.Rook.*` 5, `AI.Boss.*` 5 (Phase1–3, Stunned, Enraged), `Bark.*` 40, `Noise.*` 2, `SO.*` 5 |
-| Data | `DA_AITuning` (121 fields), `DT_Barks` (54 lines, 5 speakers), `DT_Items` (8 items + the locked Warden's Ember); `sync_tuning.py` keeps perception and EQS in step with DA_AITuning |
+| Data | `DA_AITuning` (122 fields), `DT_Barks` (54 lines, 5 speakers), `DT_Items` (8 items + the locked Warden's Ember); `sync_tuning.py` keeps perception and EQS in step with DA_AITuning |
 
 ### 10.3 DA_AITuning values as built
 
