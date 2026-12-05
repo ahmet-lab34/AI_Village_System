@@ -83,7 +83,7 @@ def write(bp, graph_name, code):
 def F(bp, name, code, ins=(), outs=()):
     """Job: (re)write one function body (signature created by the sigs step)."""
     def job():
-        hmlib.func(bp, name, ins, outs)
+        hmlib.func(bp, name, ins, outs, strict=bool(ins or outs))
         hmlib.wipe(bp, name)
         write(bp, name, code)
     return job
@@ -200,15 +200,15 @@ AIC_FUNCS = (("SetupBrain", (("P", "Pawn"),), ()),
 def sig_pawns():
     hmlib.var(BASE, "FiredOnce", "bool", "false")
     hmlib.func(BASE, "ShootAt", [("Target", "Actor"), ("Damage", "float"), ("Kind", "int"), ("Speed", "float"),
-                                 ("MissFirst", "bool")])
+                                 ("MissFirst", "bool")], strict=True)
     hmlib.compile_bp(BASE, quiet=True)
     hmlib.var(BANDIT, "PatrolPoints", "Actor", array=True, editable=True)
     hmlib.var(BANDIT, "PatrolIndex", "int", "-1")
     hmlib.var(BANDIT, "Archer", "bool", "false", editable=True)
     hmlib.var(BANDIT, "SwingTarget", "BP_HMCharacter_C")
-    hmlib.func(BANDIT, "NextPatrolPoint", (), [("Point", "FVector")])
-    hmlib.func(BANDIT, "MeleeSwing", [("Target", "BP_HMCharacter_C")])
-    hmlib.func(BANDIT, "MeleeHit")
+    hmlib.func(BANDIT, "NextPatrolPoint", (), [("Point", "FVector")], strict=True)
+    hmlib.func(BANDIT, "MeleeSwing", [("Target", "BP_HMCharacter_C")], strict=True)
+    hmlib.func(BANDIT, "MeleeHit", strict=True)
     hmlib.compile_bp(BANDIT, quiet=True)
 
 
@@ -221,7 +221,7 @@ def sig_aic():
     hmlib.var(AIC, "StateBarks", "name", array=True)
     hmlib.comp(AIC, "AIPerceptionComponent", "Perception")
     for f, ins, outs in AIC_FUNCS:
-        hmlib.func(AIC, f, ins, outs)
+        hmlib.func(AIC, f, ins, outs, strict=True)
     hmlib.compile_bp(AIC, quiet=True)
 
 
@@ -235,9 +235,9 @@ def sig_nodes():
     hmlib.var(node("BTT_Bark"), "Cooldown", "float", "8.0", editable=True)
     hmlib.var(node("BTT_ShootArrow"), "MissFirst", "bool", "true", editable=True)
     hmlib.var(node("BTT_ShootArrow"), "UseRookDamage", "bool", "false", editable=True)
-    hmlib.func(node("BTS_BanditSenses"), "Sense", [("C", "AIC_Bandit_C")])
-    hmlib.func(node("BTS_BanditSenses"), "CheckTarget", [("C", "AIC_Bandit_C")])
-    hmlib.func(node("BTS_BanditSenses"), "AllyNear", [("B", "BP_Bandit_C")], [("Near", "bool")])
+    hmlib.func(node("BTS_BanditSenses"), "Sense", [("C", "AIC_Bandit_C")], strict=True)
+    hmlib.func(node("BTS_BanditSenses"), "CheckTarget", [("C", "AIC_Bandit_C")], strict=True)
+    hmlib.func(node("BTS_BanditSenses"), "AllyNear", [("B", "BP_Bandit_C")], [("Near", "bool")], strict=True)
     for n in NODES:
         hmlib.compile_bp(node(n), quiet=True)
 

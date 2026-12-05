@@ -77,7 +77,7 @@ def lamp():
     hmlib.cprop(bp, "Light", "LightColor", "(B=120,G=190,R=255,A=255)")
     hmlib.cprop(bp, "Light", "CastShadows", "False")
     hmlib.cprop(bp, "Light", "bVisible", "False")
-    hmlib.func(bp, "SetOn", inputs=[("On", "bool")])
+    hmlib.func(bp, "SetOn", inputs=[("On", "bool")], strict=True)
     hmlib.compile_bp(bp, quiet=True)
     write(bp, "SetOn", """(fn SetOn (On)
   (Rendering|SetVisibility :self @Light :bNewVisibility On))""")
@@ -98,7 +98,7 @@ def time_of_day():
     hmlib.dispatcher(bp, "OnHourChanged", [("Hour", "int")])
     for f, ins, outs in (("UpdateSky", (), ()), ("UpdateLamps", (), ()), ("IsNight", (), (("Night", "bool"),)),
                          ("GetClockText", (), (("Clock", "string"),)), ("GetHour", (), (("Hour", "float"),))):
-        hmlib.func(bp, f, ins, outs)
+        hmlib.func(bp, f, ins, outs, strict=True)
     if BS.function_exists(bp, "TestFlow"):
         dsl._x("remove_function_graph", {"blueprint": dsl.bpref(bp), "graph_name": "TestFlow"})
     hmlib.compile_bp(bp, quiet=True)

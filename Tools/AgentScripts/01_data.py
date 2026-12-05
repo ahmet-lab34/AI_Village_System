@@ -129,19 +129,23 @@ def table(name, struct_name, rows):
     return dt
 
 
-def main():
-    hmlib.ensure_dirs(D, hm_data.ICONS)
-    tags()
-    enums()
-    structs()
-    icons()
-    tuning()
+def tables():
     dt = table("DT_Barks", "F_Bark", hm_data.bark_rows())
     col = unreal.DataTableFunctionLibrary.get_data_table_column_as_string(dt, "Event")
     print("  Event column sample:", list(col)[:3])
     dt = table("DT_Items", "F_ShopItem", hm_data.item_rows())
     print("  Icon column sample:", list(unreal.DataTableFunctionLibrary.get_data_table_column_as_string(dt, "Icon"))[:2])
     print("  Locked column:", list(unreal.DataTableFunctionLibrary.get_data_table_column_as_string(dt, "Locked")))
+
+
+STEPS = {"tags": tags, "enums": enums, "structs": structs, "icons": icons, "tuning": tuning, "tables": tables}
+
+
+def main():
+    """HM_STEPS picks steps (e.g. ["tuning"] after new DA_AITuning fields); empty = everything in order."""
+    hmlib.ensure_dirs(D, hm_data.ICONS)
+    for s in (globals().get("HM_STEPS") or list(STEPS)):
+        STEPS[s]()
 
 
 main()

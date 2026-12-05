@@ -43,21 +43,9 @@ def write(bp, graph_name, code):
     return err is None
 
 
-def sync_params(bp, name, ins, outs):
-    """Remove parameters that are no longer part of the signature (hmlib.func only adds)."""
-    want_in = {n for n, _t in ins}
-    want_out = {n for n, _t in outs}
-    for p in BS.get_function_parameters(bp, name):
-        keep = want_out if p.is_output else want_in
-        if p.parameter_name not in keep:
-            BS.remove_function_parameter(bp, name, p.parameter_name, p.is_output)
-
-
 def fn(bp, name, ins=(), outs=(), code=None):
     """(re)create a function: signature then DSL body (the body graph is wiped first)."""
-    hmlib.func(bp, name, ins, outs)
-    if ins or outs:
-        sync_params(bp, name, ins, outs)
+    hmlib.func(bp, name, ins, outs, strict=bool(ins or outs))
     if code is not None:
         hmlib.wipe(bp, name)
         write(bp, name, code)
@@ -99,10 +87,10 @@ def sig_barker():
     hmlib.var(BARKER, "CdTimes", "float", array=True)
     hmlib.var(BARKER, "Cands", "name", array=True)
     hmlib.var(BARKER, "Tuning", "PDA_AITuning_C", DA)
-    hmlib.func(BARKER, "Setup", [("Speaker", "name"), ("Display", "text"), ("Color", "FLinearColor"), ("Cooldown", "float")])
-    hmlib.func(BARKER, "PickLine", [("EventName", "name")], [("Line", "text"), ("Found", "bool")])
-    hmlib.func(BARKER, "Bark", [("Event", "FGameplayTag"), ("Cooldown", "float")], [("Said", "bool")])
-    hmlib.func(BARKER, "BarkName", [("EventName", "name"), ("Cooldown", "float")], [("Said", "bool")])
+    hmlib.func(BARKER, "Setup", [("Speaker", "name"), ("Display", "text"), ("Color", "FLinearColor"), ("Cooldown", "float")], strict=True)
+    hmlib.func(BARKER, "PickLine", [("EventName", "name")], [("Line", "text"), ("Found", "bool")], strict=True)
+    hmlib.func(BARKER, "Bark", [("Event", "FGameplayTag"), ("Cooldown", "float")], [("Said", "bool")], strict=True)
+    hmlib.func(BARKER, "BarkName", [("EventName", "name"), ("Cooldown", "float")], [("Said", "bool")], strict=True)
     hmlib.compile_bp(BARKER, quiet=True)
 
 
@@ -151,7 +139,7 @@ def sig_base():
     hmlib.comp(BASE, "BPC_Barker_C", "Barker")
     hmlib.comp(BASE, "NavigationInvokerComponent", "Invoker")
     for f, ins, outs in BASE_FUNCS:
-        hmlib.func(BASE, f, ins, outs)
+        hmlib.func(BASE, f, ins, outs, strict=True)
     hmlib.compile_bp(BASE, quiet=True)
 
 
@@ -178,7 +166,7 @@ def sig_player():
     hmlib.var(PLAYER, "Rook", "BP_HMCharacter_C")
     hmlib.var(PLAYER, "ItemCounts", "int", "", array=True)
     for f, ins, outs in PLAYER_FUNCS:
-        hmlib.func(PLAYER, f, ins, outs)
+        hmlib.func(PLAYER, f, ins, outs, strict=True)
     hmlib.compile_bp(PLAYER, quiet=True)
 
 
@@ -195,7 +183,7 @@ def sig_hud_funcs():
     hmlib.var(HUD, "Player", "BP_Player_C")
     hmlib.var(HUD, "Boss", "BP_HMCharacter_C")
     for f, ins in HUD_FUNCS:
-        hmlib.func(HUD, f, ins)
+        hmlib.func(HUD, f, ins, strict=True)
     hmlib.compile_bp(HUD, quiet=True)
 
 
@@ -205,15 +193,15 @@ def sig_misc():
         hmlib.var(PROJ, n, t, d, editable=True, expose=True)
     hmlib.var(PROJ, "bSpent", "bool", "false")
     hmlib.func(PROJ, "Launch", [("Dmg", "float"), ("TeamIn", "int"), ("KindIn", "int"), ("SpeedIn", "float"),
-                                ("GravityIn", "float")])
+                                ("GravityIn", "float")], strict=True)
     hmlib.var(GM, "Tokens", "Actor", array=True)
     hmlib.var(GM, "Keep", "Actor", array=True)
     hmlib.var(GM, "Tuning", "PDA_AITuning_C", DA)
-    hmlib.func(GM, "TryAcquireToken", [("Requester", "Actor")], [("Granted", "bool")])
-    hmlib.func(GM, "ReleaseToken", [("Requester", "Actor")])
-    hmlib.func(GM, "HasToken", [("Requester", "Actor")], [("Has", "bool")])
-    hmlib.func(GM, "CleanTokens")
-    hmlib.func(TOD, "SkipHours", [("H", "float")])
+    hmlib.func(GM, "TryAcquireToken", [("Requester", "Actor")], [("Granted", "bool")], strict=True)
+    hmlib.func(GM, "ReleaseToken", [("Requester", "Actor")], strict=True)
+    hmlib.func(GM, "HasToken", [("Requester", "Actor")], [("Has", "bool")], strict=True)
+    hmlib.func(GM, "CleanTokens", strict=True)
+    hmlib.func(TOD, "SkipHours", [("H", "float")], strict=True)
     for p in (PROJ, GM, TOD):
         hmlib.compile_bp(p, quiet=True)
 

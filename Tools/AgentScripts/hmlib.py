@@ -118,13 +118,43 @@ def var(bp, name, vtype, default="", array=False, container="", editable=False, 
     return True
 
 
-def func(bp, name, inputs=(), outputs=(), pure=False):
-    """Create a function graph with parameters. inputs/outputs: [(name, type), ...]"""
+def _loose_types(t):
+    """Spellings a type may have: with and without the C++ F/U/A prefix and the _C class suffix."""
+    t = str(t).lower().replace(" ", "")
+    for pre in ("struct:", "object:", "class:", "enum:"):
+        t = t.replace(pre, "")
+    if t.endswith("_c"):
+        t = t[:-2]
+    t = {"double": "float", "real": "float", "int32": "int", "integer": "int", "boolean": "bool"}.get(t, t)
+    return {t, t[1:]} if len(t) > 1 and t[0] in "fua" else {t}
+
+
+def func(bp, name, inputs=(), outputs=(), pure=False, strict=False):
+    """Create a function graph with parameters. inputs/outputs: [(name, type), ...]
+
+    The default only ADDS missing parameters. strict=True makes the list the whole signature: parameters that
+    are not in it are removed. Signature steps use strict, because a renamed parameter otherwise stays on the
+    function next to the new one, and call nodes saved without its pin fail to compile after the next editor
+    restart ("Could not find a pin for the parameter ...", see debug.md). A type change is only reported."""
     if not BS.function_exists(bp, name):
         import vibeue
         vibeue.exec_tool(TOOLS, "add_function_graph", {"blueprint": {"refPath": objpath(bp)}, "graph_name": name})
-    have_in = {p.parameter_name for p in BS.get_function_parameters(bp, name) if not p.is_output}
-    have_out = {p.parameter_name for p in BS.get_function_parameters(bp, name) if p.is_output}
+    have = list(BS.get_function_parameters(bp, name))
+    if strict:
+        want = {(n, False): t for n, t in inputs}
+        want.update({(n, True): t for n, t in outputs})
+        for p in have:
+            k = (p.parameter_name, bool(p.is_output))
+            if k not in want:
+                BS.remove_function_parameter(bp, name, p.parameter_name, p.is_output)
+                print("  - removed stale param %s.%s (%s)" % (name, p.parameter_name, "out" if p.is_output else "in"))
+            else:
+                got = getattr(p, "parameter_type", "")
+                if got and not (_loose_types(got) & _loose_types(want[k])):
+                    print("  ?? param type differs %s.%s: has %s, spec %s" % (name, p.parameter_name, got, want[k]))
+        have = list(BS.get_function_parameters(bp, name))
+    have_in = {p.parameter_name for p in have if not p.is_output}
+    have_out = {p.parameter_name for p in have if p.is_output}
     for n, t in inputs:
         if n not in have_in:
             if not BS.add_function_parameter(bp, name, n, t, False):

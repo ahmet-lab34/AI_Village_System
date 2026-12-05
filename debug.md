@@ -1,0 +1,150 @@
+# Hollowmere — debug log
+
+Real bugs met while building the AI, in the order they were found. Every entry says what was seen, how it
+was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–17 are AI bugs; the
+tooling bugs (editor, MCP, Python) are listed shortly at the end.
+
+How bugs were found:
+- **Gameplay Debugger** (apostrophe key in PIE): the running BT branch, blackboard values, perception and EQS.
+- **Output Log** with the AI categories set to Verbose (`log LogSmartObject Verbose`, `log LogGameplayBehavior Verbose`, `log LogBehaviorTree Verbose`).
+- **Python probes** run in the editor during PIE (read blackboard keys, montage state and slot claims of every AI).
+- **Visual Logger** (Tools → Debug → Visual Logger) for fights: the perception and EQS entries per frame.
+
+---
+
+## AI bugs
+
+### 1. Bandits stood next to the player and never attacked
+- **Seen:** two bandits reached the player and just stood there.
+- **Found with:** a Gameplay Debugger screenshot. The tree showed `Combat → Chase → Wait` while the blackboard said `TargetVisible = true`.
+- **Cause:** the Chase branch had a Blackboard decorator "TargetVisible **Is Not Set**". Written through the tool, the node kept the runtime test at "Is Set", so Chase ran exactly when the bandit should attack.
+- **Fix:** every "Is Not Set" decorator is now written as "Is Set" plus **Inverse Condition** (`aibuild.bbd(key, "NotSet")`). The runtime reads `bInverseCondition` directly.
+- **Check:** Gameplay Debugger on a bandit next to the player shows the Melee branch, and the HP bar drops.
+
+### 2. Enum decorators always compared with the first enum value
+- **Seen:** villagers ran the Work branch at night; bandits in Patrol entered Combat branches.
+- **Found with:** a tree dump of the decorator properties: `IntValue = 0` on every enum decorator.
+- **Cause:** for enum keys the decorator saves `IntValue` from `StringValue` when the asset is saved. Only `IntValue` had been written, so it was reset to 0.
+- **Fix:** write `StringValue = "NewEnumeratorN"` together with `IntValue = N` (`aibuild.bbd(key, N)`).
+- **Check:** `btdump.py` shows the right `StringValue`/`IntValue` on each decorator; at 20:00 the Gameplay Debugger shows the Inn branch.
+
+### 3. Function results that were never computed (IsEnemyOf always false, barks never played)
+- **Seen:** bandits ignored the player, `Say` never barked, the attack-token decorator always failed.
+- **Found with:** reading the generated graphs back (`read_graph_dsl`): the impure call inside the return node had no exec wire.
+- **Cause:** in Blueprint an **impure** function used as the input of a Return node (or Select, or a math operator) is never executed, so the return value is the default.
+- **Fix:** bind every impure call to a local first, then return the local. `Tools/AgentScripts/audit_dead_calls.py` scans all AI Blueprints for impure nodes with no exec input.
+- **Check:** run `audit_dead_calls.py`: it reports 0 dead calls.
+
+### 4. The AI controller lost its Behavior Tree (BBC = None)
+- **Seen:** "Accessed None trying to read property BBC" and AIs that never moved.
+- **Found with:** the Output Log plus reading the AIC graph: the `RunBehaviorTree` node had an empty BTAsset pin.
+- **Cause:** (a) the BT asset was deleted and created again by the build script, which nulls every pin that pointed at it; (b) for villagers, `SetupBrain` was written before `BT_Villager` existed, so the pin was saved empty.
+- **Fix:** trees are emptied **in place**, never deleted (`aibuild.TreeBuilder`), and the villager script creates the BT asset in its `assets` step, before the controller graph.
+- **Check:** open `AIC_Villager` → `SetupBrain`: the RunBehaviorTree pin shows `BT_Villager`.
+
+### 5. The archer ignored the team and used a plain AIController
+- **Seen:** the archer stood still and was friendly to villagers.
+- **Found with:** a Python probe of the spawned pawn: `AIControllerClass = AIController`, `Team = 2`.
+- **Cause:** `BP_BanditArcher` is a child of `BP_Bandit`; a child Blueprint keeps its **own copy** of each class default, so changing the parent's defaults after the child existed did not reach it.
+- **Fix:** shared defaults (controller class, team, auto-possess) are written to every CDO that needs them, then the actors are placed again.
+- **Check:** select the archer in PIE → Details: `AI Controller Class = AIC_Bandit`, `Team = 1`.
+
+### 6. Bandits gave up the chase too quickly
+- **Seen:** bandits switched to Search while the player was still in plain view.
+- **Found with:** Gameplay Debugger: `LastSeenTime` stayed at the first sighting.
+- **Cause:** `LastSeenTime` was only written on the perception event (a new sight), not while the target stayed visible.
+- **Fix:** `BTS_BanditSenses` refreshes `LastSeenTime` every tick while the target is visible.
+- **Check:** stand in front of a bandit for 20 s: it keeps attacking, the tree never shows Search.
+
+### 7. The archer lost sight of the player while moving to a new spot
+- **Seen:** the archer turned its back on the player while walking to an EQS spot, lost sight, and searched.
+- **Found with:** Gameplay Debugger: the focus actor changed to None while `Reposition` ran.
+- **Cause:** the move task sets focus at Default priority and replaced the target focus.
+- **Fix:** `BTS_FocusTarget` keeps the target focused at **Gameplay** priority while it is visible; the move uses strafe (`bAllowStrafe`).
+- **Check:** watch the archer reposition: it walks sideways while facing the player.
+
+### 8. Arrows blocked the archer's own line of sight
+- **Seen:** the archer lost sight right after shooting.
+- **Found with:** perception debug view (Gameplay Debugger, perception category): the sight trace stopped at the arrow.
+- **Cause:** the projectile blocked the Visibility channel used by the sight sense.
+- **Fix:** `BP_Projectile` ignores the Visibility and Camera channels.
+- **Check:** the archer keeps shooting (one arrow every ~3.3 s) without losing sight.
+
+### 9. Retreat started in any state, never ended, and was overwritten by late hits
+- **Seen:** wounded bandits fled during patrol and never came back; sometimes a bandit returned to Combat in the middle of fleeing.
+- **Found with:** Gameplay Debugger and the alert state shown as an `AI.State.*` tag.
+- **Cause:** the retreat check ran in every state; nothing cleared it; a hit arriving after the retreat started set Combat again.
+- **Fix:** retreat is only checked in Combat, the Return branch clears it, and `SetAlert` refuses to leave Retreat because of a hit.
+- **Check:** wound a lone bandit: it flees, waits, walks home and re-engages.
+
+### 10. Investigating bandits ignored a visible player
+- **Seen:** a bandit sent to investigate a noise walked past the player.
+- **Found with:** Gameplay Debugger: `TargetVisible = true` but the alert state stayed Investigate.
+- **Cause:** escalation only happened on a new perception event; a target that was already seen did not send one.
+- **Fix:** `BTS_BanditSenses` re-judges the current sight every tick, so Investigate escalates to Combat.
+- **Check:** make a noise (attack near the camp), stand in the open: the investigating bandit switches to Combat.
+
+### 11. A villager blackboard showed Home while the controller said Work
+- **Seen:** after possess, `Activity` on the blackboard stayed Home and the villager stayed at home.
+- **Found with:** Python probe printing `CurActivity` (controller) and the BB key side by side.
+- **Cause:** a race. `BTS_VillagerSchedule` has *Call Tick on Search Start*, so it ran `SetActivity` the moment the tree started, before `SetupBrain` had stored the blackboard component. The write went nowhere; the next ticks saw "no change".
+- **Fix:** `SetupBrain` calls `UseBlackboard`, fills every key, and calls `RunBehaviorTree` **last**.
+- **Check:** at 07:30 every villager's blackboard shows `Activity = Work` within one second.
+
+### 12. "Accessed None: GetPlayerPawn" on the first schedule tick
+- **Seen:** a Blueprint runtime error in the log right at PIE start.
+- **Found with:** Output Log (the error names `CatchUp` and `GetPlayerPawn_ReturnValue`).
+- **Cause:** the first schedule tick happens when the tree starts, before the game mode has spawned the player pawn.
+- **Fix:** `Decide` only calls `CatchUp` when the player pawn is valid.
+- **Check:** no "Accessed None" lines in the log after PIE start.
+
+### 13. Villagers never played their Smart Object animation
+- **Seen:** villagers walked to the anvil or the field and stood there, or walked between field slots, without animation.
+- **Found with:** the Output Log with `LogSmartObject` at Verbose. Each claim reached "Start using" and was followed by "Released using" **in the same frame**, then the slot was claimed again three frames later. A probe that called the behavior directly also played nothing, while `PlayAnimMontage` on the same villager worked.
+- **Cause:** the engine's `GameplayBehavior_AnimationBased` returned without playing the montage in this setup, so every use ended at once and the BT looped.
+- **Fix:** our own Blueprint behavior `BP_GB_UseSlot` (config `BP_GBC_UseSlot`: montage, play rate, face forward). It plays the montage, loops its section onto itself, turns the villager toward the object, and stops the montage in `OnFinishedCharacter`. All five Smart Object definitions use it.
+- **Check:** at 08:00 the smiths hammer, the farmers crouch in the field and Lina works at the well. In the log, "Start using" and "Released using" are about 40 s apart (the BT time limit).
+
+### 14. The work animation kept playing after the villager left
+- **Seen:** villagers walked to the market at 12:00 (or fled from a fight) still playing the hammer or crouch animation.
+- **Found with:** a probe printing each villager's current montage while the activity changed, plus the log: the slot was "Released" 40 ms after the combat noise, but the montage stayed.
+- **Cause:** when the BT aborts the engine use task (time limit, flee, schedule change), the task frees the slot but does not end the gameplay behavior, so `OnFinished` never runs.
+- **Fix:** every activity branch of `BT_Villager` starts with the engine task `BTTask_StopGameplayBehavior` (wrapped in Force Success, because it fails when nothing is running). It ends the old behavior, which stops the montage.
+- **Check:** set the clock to 11:58 (T key or `vill.py hour 11.97`): at 12:00 the villagers stop working and walk to the market without the work animation.
+
+### 15. The farmers took six game hours to walk to work
+- **Seen:** farmers left home at 06:00 and reached the field after midday.
+- **Found with:** measuring: village → farm is about 311 m; at 160 cm/s that is 194 s, or 6.5 game hours (1 game hour = 30 s).
+- **Cause:** a true-scale walk on a 12-minute day.
+- **Fix:** an **AI LOD catch-up**. When a villager is not on screen (`WasActorRecentlyRendered`), is more than `CatchUpDistance` from its destination and more than `CatchUpPlayerDistance` from the player (and so is the destination), `CatchUp` moves it to a reachable point near the destination. Seen villagers always walk.
+- **Check:** stay in the village at 06:00: the farmers walk out of view and are working at the farm a few seconds later.
+
+### 16. Villagers could not path to the farm or the market
+- **Seen:** "MoveTo failed" for far destinations; villagers stood still at home.
+- **Found with:** the Gameplay Debugger navmesh view: navmesh only existed in circles around pawns.
+- **Cause:** the navmesh is built only around navigation invokers (every pawn carries one, 30 m), so the far end of a long route had no navmesh.
+- **Fix:** static `BP_NavAnchor` actors (a navigation invoker each) along the village → farm road and at both ends.
+- **Check:** Gameplay Debugger navmesh view (or `show Navigation` in the viewport) shows a navmesh band along the road.
+
+### 17. After an editor restart, three Blueprints failed to compile and PIE was blocked
+- **Seen:** at PIE start, a "Blueprint Asset Compilation Errors" dialog (BPC_Barker, AIC_Bandit, AIC_Villager). Every MCP call hung while it was open.
+- **Found with:** the Output Log: "Could not find a pin for the parameter Event of PickLine" and "… TagName of SetAIState".
+- **Cause:** a parameter had been renamed (`Event` → `EventName`, `TagName` → `Tag`). The signature helper only **added** parameters, so the old one stayed on the function. Call nodes saved without its pin failed on the next load.
+- **Fix:** `hmlib.func(..., strict=True)` makes the list the whole signature and removes stale parameters; every signature step uses it. All 38 Blueprints were recompiled and saved.
+- **Check:** restart the editor, open the Output Log, search for `[Compiler]`: no lines.
+
+---
+
+## Tooling bugs (editor, MCP, Python)
+
+| Seen | Cause | Fix |
+|---|---|---|
+| Editor crash "World Memory Leaks" when making a new level | A probe script kept world references in Python globals | Every script runs inside `main()`; nothing global holds UObjects |
+| Editor restart blocked by a "Restore Packages" dialog | Crash recovery data | Moved the restore data to a backup folder before relaunch |
+| A second editor started by mistake | PowerShell table formatting hid the running process | Check processes with separate, simple output |
+| Smart Object classes missing in Python | Plugins enabled after the editor started | Restart the editor after changing the `.uproject` |
+| `Could not set value "TargetActor" on pin KeyName` | Blackboard KeyName pins are by-reference, a literal cannot be typed in | The DSL wraps names in `MakeLiteralName` |
+| Python calls stopped after 30 s | Editor Python time limit | Build steps are split into jobs with a 16 s budget that resume |
+| New assets "not found" by the Blueprint tools | They were created while PIE was running | Create assets with PIE stopped |
+| Large inline scripts were read as a file path | MCP argument handling after a restart | `mcp.py` sends a short loader that reads the script from disk |
+| Git Bash turned `/Game/...` into a Windows path | MSYS path conversion | `MSYS_NO_PATHCONV=1` |

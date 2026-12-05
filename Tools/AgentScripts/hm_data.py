@@ -62,6 +62,14 @@ TUNING = [
     ("Villager", "LookAtRange", "float", 400), ("Villager", "GreetRange", "float", 600),
     ("Villager", "GreetCooldown", "float", 30), ("Villager", "CombatHearingRange", "float", 2500),
     ("Villager", "QuietTimeToReturn", "float", 30),
+    # schedule bands (game hours): Home < WorkStart <= Work < MarketStart <= Market < MarketEnd <= Work
+    # < InnStart <= Inn < HomeStart <= Home. Mira (Vendor) works ShopOpenHour..ShopCloseHour instead.
+    ("Villager", "WorkStartHour", "float", 6), ("Villager", "MarketStartHour", "float", 12),
+    ("Villager", "MarketEndHour", "float", 14), ("Villager", "InnStartHour", "float", 19),
+    ("Villager", "HomeStartHour", "float", 23),
+    ("Villager", "SlotUseTime", "float", 40), ("Villager", "SmartObjectSearchRadius", "float", 4000),
+    # AI LOD: an unseen villager far from the player and from its destination is moved there at once
+    ("Villager", "CatchUpDistance", "float", 6000), ("Villager", "CatchUpPlayerDistance", "float", 4000),
 
     ("Subtitles", "SubLineDuration", "float", 3.5), ("Subtitles", "SubMaxLines", "int", 2),
     ("Subtitles", "SubRange", "float", 1500), ("Subtitles", "SubFullOpacityRange", "float", 500),
