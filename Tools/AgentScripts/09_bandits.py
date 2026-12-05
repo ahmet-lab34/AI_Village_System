@@ -782,9 +782,10 @@ def eqs_jobs():
                "NumberOfRings": 3, "PointsPerRing": 10},
               [PATH_OK]),
         query("EQS_Flee", "EnvQueryGenerator_Donut",
-              {"InnerRadius": 1000.0, "OuterRadius": 2000.0, "NumberOfRings": 3, "PointsPerRing": 12},
+              {"InnerRadius": tune("BanditFleeMin"), "OuterRadius": tune("BanditFleeMax"), "NumberOfRings": 3,
+               "PointsPerRing": 12},
               [("EnvQueryTest_Distance", {"DistanceTo": ctx("EQC_Target"), "TestPurpose": "FilterAndScore",
-                                          "FilterType": "Minimum", "FloatValueMin": 1000.0,
+                                          "FilterType": "Minimum", "FloatValueMin": tune("BanditFleeMin"),
                                           "ScoringEquation": "Linear"}),
                PATH_OK]),
     ]

@@ -146,13 +146,25 @@ def func(bp, name, inputs=(), outputs=(), pure=False, strict=False):
         for p in have:
             k = (p.parameter_name, bool(p.is_output))
             if k not in want:
-                BS.remove_function_parameter(bp, name, p.parameter_name, p.is_output)
+                # The engine tool edits the entry node's saved UserDefinedPins. BlueprintService's
+                # remove_function_parameter only dropped the visible pin: the parameter looked gone, compiled,
+                # saved, and came back on the next editor start (debug.md bug 17).
+                import vibeue
+                short = bp.rsplit("/", 1)[-1].split(".")[0]
+                vibeue.exec_tool(TOOLS, "remove_function_param", {
+                    "graph": {"refPath": "%s.%s:%s" % (bp.split(".")[0], short, name)},
+                    "param_name": p.parameter_name, "input_param": not p.is_output})
                 print("  - removed stale param %s.%s (%s)" % (name, p.parameter_name, "out" if p.is_output else "in"))
             else:
                 got = getattr(p, "parameter_type", "")
                 if got and not (_loose_types(got) & _loose_types(want[k])):
                     print("  ?? param type differs %s.%s: has %s, spec %s" % (name, p.parameter_name, got, want[k]))
         have = list(BS.get_function_parameters(bp, name))
+        # Read the signature back: the first strict run printed "removed" for SetAIState.TagName and
+        # PickLine.Event, but both were still on the functions afterwards (debug.md bug 17).
+        left = [p.parameter_name for p in have if (p.parameter_name, bool(p.is_output)) not in want]
+        if left:
+            print("  !! stale params still on %s.%s: %s" % (bp.rsplit("/", 1)[-1], name, left))
     have_in = {p.parameter_name for p in have if not p.is_output}
     have_out = {p.parameter_name for p in have if p.is_output}
     for n, t in inputs:

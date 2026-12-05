@@ -300,9 +300,9 @@ def perception_config():
     for f in ("detect_enemies", "detect_neutrals", "detect_friendlies"):
         aff.set_editor_property(f, True)
     sight = unreal.new_object(unreal.AISenseConfig_Sight, comp)
-    sight.set_editor_property("sight_radius", 2500.0)
-    sight.set_editor_property("lose_sight_radius", 3000.0)
-    sight.set_editor_property("peripheral_vision_angle_degrees", 75.0)
+    sight.set_editor_property("sight_radius", tune("RookSightRadius"))
+    sight.set_editor_property("lose_sight_radius", tune("RookLoseSightRadius"))
+    sight.set_editor_property("peripheral_vision_angle_degrees", tune("RookHalfAngle"))
     sight.set_editor_property("detection_by_affiliation", aff)
     sight.set_editor_property("max_age", 3.0)
     comp.modify()
@@ -709,7 +709,9 @@ def place():
         return
     ps = starts[0]
     loc, rot = ps.get_actor_location(), ps.get_actor_rotation()
-    p = loc - rot.get_forward_vector() * 300.0 + rot.get_right_vector() * 150.0
+    # beside the player and a little behind: a valid follow spot (2.2-5.5 m, not in front of the player) that
+    # is in view. 3 m behind put him next to the camera, filling the right edge of the screen at the start.
+    p = loc - rot.get_forward_vector() * 50.0 + rot.get_right_vector() * 250.0
     z = hm_world.height(p.x / 100.0, p.y / 100.0) * 100.0 + 95.0
     a = eas.spawn_actor_from_class(hmlib.resolve_class(ROOK_C), unreal.Vector(p.x, p.y, z), rot)
     a.set_actor_label("Rook")

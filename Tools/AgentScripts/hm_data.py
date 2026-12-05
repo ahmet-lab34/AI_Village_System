@@ -89,6 +89,8 @@ TUNING = [
     ("Rook", "RookHealThreshold", "float", 0.3), ("Rook", "RookHealCooldown", "float", 60),
     ("Rook", "RookHealAmount", "float", 40), ("Rook", "RookStepAsideTrigger", "float", 150),
     ("Rook", "RookStepAsideDistance", "float", 250), ("Rook", "RookBarkCooldown", "float", 6),
+    ("Rook", "RookSightRadius", "float", 2500), ("Rook", "RookLoseSightRadius", "float", 3000),
+    ("Rook", "RookHalfAngle", "float", 75),
 
     ("Bandit", "BanditSightRadius", "float", 1500), ("Bandit", "BanditLoseSightRadius", "float", 2000),
     ("Bandit", "BanditHalfAngle", "float", 70), ("Bandit", "BanditHearingRange", "float", 2000),
@@ -104,6 +106,7 @@ TUNING = [
     ("Bandit", "RetreatHealthPct", "float", 0.2), ("Bandit", "RetreatAllyRadius", "float", 1000),
     ("Bandit", "BanditHP", "float", 60), ("Bandit", "ArcherHP", "float", 40),
     ("Bandit", "BanditPatrolSpeed", "float", 200), ("Bandit", "BanditCombatSpeed", "float", 450),
+    ("Bandit", "BanditFleeMin", "float", 1000), ("Bandit", "BanditFleeMax", "float", 2000),
 
     ("Boss", "BossHP", "float", 600), ("Boss", "BossPhase2Pct", "float", 0.6),
     ("Boss", "BossPhase3Pct", "float", 0.3), ("Boss", "SlamRadius", "float", 400),
@@ -116,6 +119,8 @@ TUNING = [
     ("Boss", "ThrowCooldown", "float", 5), ("Boss", "SummonCount", "int", 2),
     ("Boss", "EnrageSpeedMultiplier", "float", 1.25), ("Boss", "BossWalkSpeed", "float", 300),
     ("Boss", "BossRewardGold", "int", 250),
+    ("Boss", "BossSightRadius", "float", 3500), ("Boss", "BossLoseSightRadius", "float", 4000),
+    ("Boss", "BossHalfAngle", "float", 70),
 
     ("Player", "PlayerHP", "float", 100), ("Player", "PlayerWalkSpeed", "float", 500),
     ("Player", "PlayerSprintSpeed", "float", 750), ("Player", "PlayerMeleeDamage", "float", 20),

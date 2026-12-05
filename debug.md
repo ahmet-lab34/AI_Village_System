@@ -1,7 +1,7 @@
 # Hollowmere — debug log
 
 Real bugs met while building the AI, in the order they were found. Every entry says what was seen, how it
-was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–22 are AI bugs; the
+was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–23 are AI bugs (22 is a false alarm, kept for its testing lesson); the
 tooling bugs (editor, MCP, Python) are listed shortly at the end.
 
 How bugs were found:
@@ -126,12 +126,12 @@ How bugs were found:
 - **Fix:** static `BP_NavAnchor` actors (a navigation invoker each) along the village → farm road and at both ends.
 - **Check:** Gameplay Debugger navmesh view (or `show Navigation` in the viewport) shows a navmesh band along the road.
 
-### 17. After an editor restart, three Blueprints failed to compile and PIE was blocked
-- **Seen:** at PIE start, a "Blueprint Asset Compilation Errors" dialog (BPC_Barker, AIC_Bandit, AIC_Villager). Every MCP call hung while it was open.
-- **Found with:** the Output Log: "Could not find a pin for the parameter Event of PickLine" and "… TagName of SetAIState".
-- **Cause:** a parameter had been renamed (`Event` → `EventName`, `TagName` → `Tag`). The signature helper only **added** parameters, so the old one stayed on the function. Call nodes saved without its pin failed on the next load.
-- **Fix:** `hmlib.func(..., strict=True)` makes the list the whole signature and removes stale parameters; every signature step uses it. All 38 Blueprints were recompiled and saved.
-- **Check:** restart the editor, open the Output Log, search for `[Compiler]`: no lines.
+### 17. After an editor restart, Blueprints failed to compile and PIE was blocked (fixed twice)
+- **Seen:** at PIE start, a "Blueprint Asset Compilation Errors" dialog (BPC_Barker, AIC_Bandit, AIC_Villager). Every MCP call hung while it was open. After the first fix the same errors came back on the next editor start, now also for AIC_Rook and BP_Warden, and building BP_Warden failed halfway with the same message.
+- **Found with:** the Output Log: "Could not find a pin for the parameter Event of PickLine" and "… TagName of SetAIState". A signature probe after the restart showed `SetAIState(TagName, Tag)` and `PickLine(Event, EventName, …)` again, although the first fix had printed "removed stale param" for both.
+- **Cause:** a parameter had been renamed (`Event` → `EventName`, `TagName` → `Tag`) and the signature helper only **added** parameters, so the old one stayed. The first fix removed it with `BlueprintService.remove_function_parameter`, which drops the visible pin but not the entry node's saved pin list (`UserDefinedPins`). The Blueprint compiled and saved without the parameter, and the editor rebuilt it from that list on the next start. Call nodes saved without the pin then failed to compile. The helper never read the signature back, so nothing showed it.
+- **Fix:** `hmlib.func(..., strict=True)` now removes stale parameters with the engine tool `BlueprintTools.remove_function_param` (it edits the saved list) and prints `!!` if a stale parameter is still there afterwards. All 54 Blueprints were recompiled and saved, then the editor was restarted.
+- **Check:** restart the editor, open the Output Log, search for `[Compiler]`: no lines (2026-12-05 after the restart: 0 lines, Map check 0 errors).
 
 ### 18. Rook never attacked on "Attack my target"
 - **Seen:** command 3 with a bandit targeted: Rook's state tag said `AI.Rook.Attack`, the blackboard had the target and `TargetVisible`, but he stood beside the player and never shot.
@@ -168,6 +168,13 @@ How bugs were found:
 - **Fix:** tests set slow motion (`set_global_time_dilation 0.12`) **before** the attack starts, then wait for it. Both telegraphs then show as emissive red shapes that also read at night.
 - **Check:** `wardentest.py dil 0.12`, stand 5 m in front of the awake Warden, take a screenshot when `ACT=Slam`: the red disc grows under it. For the video, record at normal speed: the telegraph is visible to a player, it is just shorter than a tool round trip.
 
+### 23. Rook could take the Warden's last hit (a design rule that was never built)
+- **Seen:** not in play yet; found before it could happen. `ai_design.md` §4 says the Warden ignores lethal damage that does not come from the player, but `BP_Warden.OnModifyDamage` only handled the dormant and stunned cases.
+- **Found with:** a review of the design tables against the built Blueprints while writing the docs.
+- **Cause:** the rule sits in the companion's table, not in the boss's, so it was missed when the Warden was built.
+- **Fix:** `OnModifyDamage` caps any hit whose causer is not the player at `HP − 1`. Projectiles pass their shooter as the causer, so a player bolt still counts as the player's.
+- **Check:** PIE test (`wardentest.py`): Warden at 10 HP, Rook hits for 50 twice → 10 → 1 → 1, not dead. The player hits for 5 → dead, +250 gold, Ember unlocked.
+
 ---
 
 ## Tooling bugs (editor, MCP, Python)
@@ -190,4 +197,9 @@ How bugs were found:
 | `Unreachable code after branch` in BP_Warden `OnSetup`/`OnDeath` and BP_BossArena `Finish` | In the graph text a cast's `:then`/`:CastFailed` branches end the exec chain, so lines after the cast never run | The cast is the last statement; code needed on both paths is written in both branches (`OnDeath` ragdolls in both) |
 | `Class\|BPHMCharacter\|IsAlive does not exist` while building BP_Warden | Inside a child Blueprint the parent's functions are listed as `CallFunction\|...`, also when called on another object | `(CallFunction\|IsAlive :self @Target)` |
 | `AIC_Warden` graph failed on `$STARTLOGIC` | The script's token table had no entry for the StateTree component's Start/Stop Logic nodes | Looked up the node ids (`AI\|Logic\|StartLogic`, `AI\|Logic\|StopLogic`) and added them to the table |
+| A thin object floated in the sky over the village | `BP_Lamp`'s post was its first component, so it became the root. Its 3x height scale stretched the head and lifted head and light to 9 m. After the fix, the placed lamps kept the old root scale (0.15, 0.15, 3) as their actor scale and turned into 9 m needles | A plain `Root` scene component; the 14 placed lamps reset to scale 1. Found by tracing from the screen point into the world and listing actors near the ray; a root audit of all 26 actor Blueprints found no other case |
+| `sync_tuning.py` read two EQS radii as missing | `EnvQueryService.get_query` leaves out properties that still have the class default (donut inner 300, outer 1000) | Those values are read one by one with `get_property_value` |
+| OBJ meshes imported as separate "Trunk"/"Leaves" assets | Interchange splits every OBJ group into its own mesh | One `g` group per file plus `usemtl` for the material slots; the stray assets were deleted |
+| `CollisionProfileName` could not be set on components | It is not a direct component property | Set through `BodyInstance` `(CollisionProfileName="...")` (`hmlib.collision`) |
+| The `OnHourChanged` dispatcher had three `Hour` inputs and its call node failed to connect | Re-running the step added the parameter again each time | `hmlib.dispatcher()` deletes and recreates the dispatcher; the call passes `:Hour h` by name |
 | A utility consideration cannot be bound to the brain task's output | The StateTree tool binds consideration inputs only to the context actor or a root parameter | `STT_WardenBrain` writes `DistM` and the ready flags onto `BP_Warden`; the considerations bind to `Actor.DistM`, `Actor.SlamReady`, ... |

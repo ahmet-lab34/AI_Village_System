@@ -305,11 +305,17 @@ WARDEN_JOBS = [
   (if @bBusy
     (CallFunction|UpdateAct :Dt Dt)))"""),
 
-    # dormant = untouchable (no cheese from outside the arena); stunned = vulnerable
+    # dormant = untouchable (no cheese from outside the arena); stunned = vulnerable; only the player may
+    # land the killing blow (Rook and stray hits leave the Warden at 1 HP - ai_design.md section 4).
+    # Projectiles pass their shooter as the causer, so a player bolt counts as the player.
     O(WARDEN, "OnModifyDamage", """(fn OnModifyDamage (Damage Causer)
   (if (not @bAwake)
     (return 0.0))
-  (return (select @bStunned (* Damage T.VulnerableMultiplier) Damage)))"""),
+  (bind d (select @bStunned (* Damage T.VulnerableMultiplier) Damage))
+  (bind pl (Game|GetPlayerPawn :PlayerIndex 0))
+  (if (and (>= d @HP) (not (== Causer pl)))
+    (return (Math|Float|Max(Float) (- @HP 1.0) 0.0)))
+  (return d))"""),
 
     O(WARDEN, "OnHurt", """(fn OnHurt (Damage Causer)
   (bind r (CallFunction|HPRatio))
@@ -690,6 +696,10 @@ def _template(bp, cls):
     return b, None
 
 
+def tune(n):
+    return float(unreal.load_asset(DA).get_editor_property(n))
+
+
 def perception_config():
     """Sight: the dormant Warden turns to watch the player walk up to the arena (HandlePerception)."""
     b, comp = _template(AIC, unreal.AIPerceptionComponent)
@@ -700,9 +710,9 @@ def perception_config():
     for f in ("detect_enemies", "detect_neutrals", "detect_friendlies"):
         aff.set_editor_property(f, True)
     sight = unreal.new_object(unreal.AISenseConfig_Sight, comp)
-    sight.set_editor_property("sight_radius", 3500.0)
-    sight.set_editor_property("lose_sight_radius", 4000.0)
-    sight.set_editor_property("peripheral_vision_angle_degrees", 70.0)
+    sight.set_editor_property("sight_radius", tune("BossSightRadius"))
+    sight.set_editor_property("lose_sight_radius", tune("BossLoseSightRadius"))
+    sight.set_editor_property("peripheral_vision_angle_degrees", tune("BossHalfAngle"))
     sight.set_editor_property("detection_by_affiliation", aff)
     sight.set_editor_property("max_age", 2.0)
     comp.modify()

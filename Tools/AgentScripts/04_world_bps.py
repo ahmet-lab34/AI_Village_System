@@ -59,6 +59,9 @@ def no_stand():
 def lamp():
     bp = W + "/BP_Lamp"
     hmlib.create_bp(bp, "/Script/Engine.Actor")
+    # Plain scene root. The post used to be the first component, so it became the root: its 3x height scale
+    # stretched the head and the light and lifted them to 9 m - the "thin object in the sky" (debug.md).
+    hmlib.comp(bp, "SceneComponent", "Root")
     hmlib.comp(bp, "StaticMeshComponent", "Post")
     hmlib.cprop(bp, "Post", "StaticMesh", "/Engine/BasicShapes/Cylinder.Cylinder")
     hmlib.cprop(bp, "Post", "RelativeLocation", "(X=0,Y=0,Z=150)")
@@ -77,6 +80,10 @@ def lamp():
     hmlib.cprop(bp, "Light", "LightColor", "(B=120,G=190,R=255,A=255)")
     hmlib.cprop(bp, "Light", "CastShadows", "False")
     hmlib.cprop(bp, "Light", "bVisible", "False")
+    hmlib.BS.set_root_component(bp, "Root")
+    for c in ("Post", "Head", "Light"):
+        hmlib.BS.reparent_component(bp, c, "Root")
+    print("lamp hierarchy:", [(c.component_name, c.attach_parent) for c in hmlib.BS.get_component_hierarchy(bp)])
     hmlib.func(bp, "SetOn", inputs=[("On", "bool")], strict=True)
     hmlib.compile_bp(bp, quiet=True)
     write(bp, "SetOn", """(fn SetOn (On)
