@@ -97,6 +97,10 @@ TUNING = [
     ("Bandit", "BanditSightRadius", "float", 1500), ("Bandit", "BanditLoseSightRadius", "float", 2000),
     ("Bandit", "BanditHalfAngle", "float", 70), ("Bandit", "BanditHearingRange", "float", 2000),
     ("Bandit", "BanditMaxAge", "float", 5), ("Bandit", "BanditSuspiciousTime", "float", 2),
+    # close-range awareness: keep seeing a target that stays within AutoSee of where it was last seen (crowds block
+    # the sight trace), and move the sight cone's apex back so a target beside the bandit is inside the cone
+    ("Bandit", "BanditAutoSeeRange", "float", 400), ("Bandit", "BanditSightBackOffset", "float", 120),
+    ("Bandit", "BanditSightNearClip", "float", 80),
     ("Bandit", "BanditSearchTime", "float", 20), ("Bandit", "BanditSearchRadius", "float", 800),
     ("Bandit", "BanditMaxMeleeTokens", "int", 2), ("Bandit", "BanditMeleeRange", "float", 180),
     ("Bandit", "BanditMeleeDamage", "float", 10), ("Bandit", "BanditMeleeCooldown", "float", 1.2),

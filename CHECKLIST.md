@@ -6,11 +6,37 @@ The game, the docs and the helper scripts are done. This list is what only you c
 features (screenshots, Visual Logger, video) and upload. The brief's rule: *"A feature counts only if it is visible in
 your video or in a debugger screenshot"*. Anything only written in PROGRESS.md gets half points at most.
 
-Rough time: fill-ins 30 min · screenshots 45 min · Visual Logger 15 min · video 1.5–2 h · packing and upload 30 min.
+Rough time: fill-ins 30 min · optional screenshots 20 min · git log screenshot 5 min · video 1.5–2 h · packing and upload 30 min.
 
 `<project folder>` below means the folder that holds `Hollowmere.uproject`.
 
 ---
+
+## The 8 proofs (DGD727 Week 10 lab): what is done, what is yours
+
+| # | Proof | State | File (in the project folder) |
+|---|---|---|---|
+| 1 | `ai_design.md` written first: archetypes, states, senses, numbers | **Done** (first commit `b082074`, before any asset). **You:** lines 5–6 | `ai_design.md` |
+| 2 | game-ai skill: at least 8 rules, each with why and how to check | **Done** (12 rules). **You:** read it, merge your Week 8 skill if you have one | `.claude\skills\game-ai\SKILL.md` |
+| 3 | `PROGRESS.md` and `debug.md` with at least 5 AI bugs (what, cause, fix) | **Done** (25 AI bugs). **You:** `PROGRESS.md` lines 8–9 | `PROGRESS.md`, `debug.md` |
+| 4 | Gameplay Debugger: perception cone | **Done** | `Docs\Screenshots\01_gdt_perception_bandit.png`, `01b_gdt_perception_bandit_close.png` |
+| 5 | Gameplay Debugger: EQS points with scores | **Done** (Rook's EQS_FollowSpot, every point with its score) | `Docs\Screenshots\03_gdt_eqs_rook_follow.png` |
+| 6 | Gameplay Debugger: Behavior Tree running | **Done** (BT_Bandit active branch + blackboard) | `Docs\Screenshots\04_gdt_bt_bandit.png` |
+| 7 | One Visual Logger capture of a fight | **Done** (camp fight, a bandit's BehaviorTree log at 45 s). Optional: save the `.bvlog` (section 3) | `Docs\Screenshots\10_visual_logger_fight.png` |
+| 8 | Video, max 5 min: a full day in the village, the shop, Rook in a fight, the bandit squad, the Warden from start to death | **You** (section 4) | your video file |
+
+Also done: `Docs\Screenshots\08_da_aituning.png` (the numbers in data).
+
+### Files and items only you can write
+
+- [ ] `ai_design.md` line 5 (Author) and line 6 (design intent), in your own words
+- [ ] `PROGRESS.md` line 8 (Student) and line 9 (My part), in your own words
+- [ ] `Docs\Screenshots\11_git_log.png`: the git log screenshot (section 5)
+- [ ] The video, 5:00 or less (section 4)
+- [ ] The "Your submission details" table at the end of this file
+- [ ] Optional screenshots: `02_gdt_eqs_archer.png`, `05_gdt_navmesh_road.png`, `06_bt_bandit_asset.png`,
+      `07_st_warden_utility.png`, `09_dt_barks.png` (section 2), and `Docs\VisualLogger\fight.bvlog` (section 3)
+- [ ] The two zips, the Google Drive link and the UZEM upload (sections 6–8)
 
 ## 0. Before you start
 
@@ -61,16 +87,16 @@ away and not seen, he teleports to a hidden spot near you.
 
 | # | File name | What must be visible | How |
 |---|---|---|---|
-| 1 | `01_gdt_perception_bandit.png` | **Required:** a bandit's sight cone (15 m, 70°) and hearing range | `tp.py camp`, walk closer until a bandit turns to you, look at him, Perception category |
-| 2 | `02_gdt_eqs_archer.png` | **Required:** EQS points with scores (EQS_ArcherSpot: 10–15 m from you, line of sight) | fight at the camp, look at the archer, EQS category |
-| 3 | `03_gdt_eqs_rook_follow.png` | EQS_FollowSpot points behind you, scored | walk in the open, look at Rook, EQS category (he runs it every 0.5 s) |
-| 4 | `04_gdt_bt_bandit.png` | **Required:** BT_Bandit running: active branch and blackboard values | look at a bandit in combat or patrol, BehaviorTree category |
+| 1 | `01_gdt_perception_bandit.png` | **Done.** A bandit's sight cone (15 m, 70°) and hearing range | `tp.py camp`, walk closer until a bandit turns to you, look at him, Perception category |
+| 2 | `02_gdt_eqs_archer.png` | Optional (03 already proves EQS scores): EQS_ArcherSpot points, 10–15 m from you | fight at the camp, stay 15+ m from the archer so he repositions, look at him, EQS category |
+| 3 | `03_gdt_eqs_rook_follow.png` | **Done.** EQS_FollowSpot points behind you, each with its score | walk in the open, look at Rook, EQS category (he runs it every 0.5 s) |
+| 4 | `04_gdt_bt_bandit.png` | **Done.** BT_Bandit running: active branch and blackboard values | look at a bandit in combat or patrol, BehaviorTree category |
 | 5 | `05_gdt_navmesh_road.png` | navmesh only around the AI (invokers), road tiles in their own brown-orange colour (cheaper NavArea_Road) | `tp.py wall`, Navmesh category |
 | 6 | `06_bt_bandit_asset.png` | the 9 custom nodes (BTT_, BTS_, BTD_) in the tree | open `Content/Hollowmere/AI/Bandit/BT_Bandit` (Play stopped) |
 | 7 | `07_st_warden_utility.png` | the Fight state's children with utility considerations | open `Content/Hollowmere/AI/Warden/ST_Warden`, select Slam or Throw |
-| 8 | `08_da_aituning.png` | the numbers in data | open `Content/Hollowmere/Data/DA_AITuning` |
+| 8 | `08_da_aituning.png` | **Done.** The numbers in data | open `Content/Hollowmere/Data/DA_AITuning` |
 | 9 | `09_dt_barks.png` | 40+ lines with their event tags | open `Content/Hollowmere/Data/DT_Barks` |
-| 10 | `10_visual_logger.png` | the fight capture (section 3) | Visual Logger window |
+| 10 | `10_visual_logger_fight.png` | **Done.** The fight capture (section 3) | Visual Logger window |
 | 11 | `11_git_log.png` | your commit history (section 5) | terminal |
 
 Optional (worth points if something doesn't fit in the video): the shop UI with 8 items, the boss HP bar, a villager
@@ -80,11 +106,15 @@ fight, stop), or the output of `py "<project folder>/Tools/AgentScripts/tests/wa
 
 ## 3. Visual Logger capture of a fight
 
+**Done:** `Docs/Screenshots/10_visual_logger_fight.png`: a 65 s recording of the camp fight, `AIC_Bandit_C_2`
+selected at 45 s with its BehaviorTree log. That recording found a real bug (bandits beside the player lost sight
+and went searching, `debug.md` 25), which is now fixed.
+
+Optional, if your teacher wants the file itself:
 - [ ] Open **Tools → Debug → Visual Logger**. Press Play, click **Start** (record) in the Visual Logger, fight 2–3
       bandits (or the Warden) for 20–40 seconds, click **Stop**.
-- [ ] Click a bandit's row and move along the timeline: the right side shows its behaviour tree, EQS and path logs.
-- [ ] Save the recording (Save button) as `Docs/VisualLogger/fight.bvl`.
-- [ ] Screenshot the window with a bandit row selected → `Docs/Screenshots/10_visual_logger.png`.
+- [ ] Click a bandit's row and move along the timeline: the bottom shows its behaviour tree, EQS and path logs.
+- [ ] Save the recording (Save button) as `Docs/VisualLogger/fight.bvlog`.
 
 ## 4. Video, max 5 minutes
 

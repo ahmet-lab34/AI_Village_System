@@ -1,7 +1,7 @@
 # Hollowmere — debug log
 
 Real bugs met while building the AI, in the order they were found. Every entry says what was seen, how it
-was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–23 are AI bugs (22 is a false alarm, kept for its testing lesson); the
+was found, why it happened, what fixed it, and how to check it stays fixed. Bugs 1–25 are AI bugs (22 is a false alarm, kept for its testing lesson); the
 tooling bugs (editor, MCP, Python) are listed shortly at the end.
 
 How bugs were found:
@@ -182,12 +182,21 @@ How bugs were found:
 - **Fix:** on the user's request the shop is now open 06:00–20:00 (closed only at night). Mira leaves `ShopCommuteLead` (1 game hour, DA_AITuning) early; if the game starts in her working time she is placed at the stall (`PlaceVendor`, its own function so `Init` keeps going). The sign now shows OPEN only with Mira at the stall, BACK SOON when she is away during the hours, CLOSED outside them. A "MIRA'S WORKING HOURS" board beside the stall shows the hours, the clock and the state.
 - **Check:** PIE: at 07:30 Mira is 1 m from the stall, sign OPEN, board "06:00 - 20:00 / Now 07:30 / OPEN". Skip to 21:00 → CLOSED on both, Mira walks off. Skip to 04:57 → at 05:48 she is 7 m away and walking in, at 06:40 she is at the stall and the sign is OPEN.
 
+### 25. Bandits standing next to the player lost them and started searching
+- **Seen:** while recording the camp fight for the Visual Logger: four bandits crowded around the player, and two of them barked "Where did they go?" / "Check behind the crates" and walked off to search, 1–2 m from the player.
+- **Found with:** the **Visual Logger** (`Docs/Screenshots/10_visual_logger_fight.png`): at 45 s `AIC_Bandit_C_2`'s BehaviorTree log shows `Investigate` deactivated and the `Search` branch allowed by its Blackboard condition, during the fight. A PIE probe of every bandit's sight sense then showed `Bandit_Camp_2` at 1.0 m with the player known but not currently seen, and `Bandit_Camp_3` at 1.7 m in Investigate, having never seen the player.
+- **Cause:** sight in UE is a cone plus a line trace. At point-blank range in a crowd (1) the player is easily beside or behind a bandit, outside its 70° half-angle cone, and (2) the trace from its eyes hits another bandit's mesh (character meshes block the Visibility channel). Sight was lost, `TargetVisible` went false, and after the grace time the BT moved on to Search.
+- **Fix:** three new DA_AITuning fields on the bandit sight config: `BanditAutoSeeRange` 400 cm (`AutoSuccessRangeFromLastSeenLocation`: a target that stays within 4 m of where it was last seen stays seen, with no trace), `BanditSightBackOffset` 120 cm and `BanditSightNearClip` 80 cm (`PointOfViewBackwardOffset` / `NearClippingRadius`: the cone's apex sits 1.2 m behind the eyes, so a target beside the bandit is inside the cone; only a small spot right behind its back is clipped). `09_bandits.py perception` sets them, `sync_tuning.py` checks them.
+- **Check:** the same camp fight, sampled every 10 s for 40 s: every bandit within 1.5–3 m stays in Combat (alert 3) with `TargetVisible` true, and nobody barks the search lines. `sync_tuning.py check`: 0 mismatches.
+
 ---
 
 ## Tooling bugs (editor, MCP, Python)
 
 | Seen | Cause | Fix |
 |---|---|---|
+| The Gameplay Debugger panel was missing from every editor capture | The capture tool grabs the viewport without the debug text canvas | `Shot showui` from the player controller saves the whole frame with the GDT panel to `Saved/Screenshots`; aim at the AI and run `EnableGDT` twice to change the selected AI |
+| The Visual Logger could not be saved to a file from a script | In 5.8 `VisLog record` / `stop` only fill the open window; writing a `.bvlog` needs the window's Save button or `-EnableAILogging` at launch | Recorded into the window (`VisualLoggerLibrary.enable_recording`), brought the window to the front and saved a screenshot of the fight; the `.bvlog` is saved by hand |
 | Editor crash "World Memory Leaks" when making a new level | A probe script kept world references in Python globals | Every script runs inside `main()`; nothing global holds UObjects |
 | Editor restart blocked by a "Restore Packages" dialog | Crash recovery data | Moved the restore data to a backup folder before relaunch |
 | A second editor started by mistake | PowerShell table formatting hid the running process | Check processes with separate, simple output |

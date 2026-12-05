@@ -29,7 +29,9 @@ AI = "/Game/Hollowmere/AI"
 PERCEPTION = [
     (AI + "/Bandit/AIC_Bandit", unreal.AISenseConfig_Sight,
      {"sight_radius": "BanditSightRadius", "lose_sight_radius": "BanditLoseSightRadius",
-      "peripheral_vision_angle_degrees": "BanditHalfAngle", "max_age": "BanditMaxAge"}),
+      "peripheral_vision_angle_degrees": "BanditHalfAngle", "max_age": "BanditMaxAge",
+      "auto_success_range_from_last_seen_location": "BanditAutoSeeRange",
+      "point_of_view_backward_offset": "BanditSightBackOffset", "near_clipping_radius": "BanditSightNearClip"}),
     (AI + "/Bandit/AIC_Bandit", unreal.AISenseConfig_Hearing, {"hearing_range": "BanditHearingRange"}),
     (AI + "/Villager/AIC_Villager", unreal.AISenseConfig_Hearing, {"hearing_range": "CombatHearingRange"}),
     (AI + "/Rook/AIC_Rook", unreal.AISenseConfig_Sight,

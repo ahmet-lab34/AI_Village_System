@@ -65,8 +65,10 @@ $Vlogs = @()
 if (Test-Path -LiteralPath $VlogDir) {
     $Vlogs = @(Get-ChildItem -LiteralPath $VlogDir -File | Where-Object { $_.Name -ne '.gitkeep' })
 }
-if ($Vlogs.Count -eq 0) {
-    Add-HmWarning 'Docs\VisualLogger is empty: save the Visual Logger recording of a fight there (.bvl).'
+# the proof is a Visual Logger capture: a screenshot named *visual_logger* in Docs\Screenshots or a saved .bvlog
+$VlogShots = @($Shots | Where-Object { $_.Name -like '*visual_logger*' })
+if ($Vlogs.Count -eq 0 -and $VlogShots.Count -eq 0) {
+    Add-HmWarning 'No Visual Logger capture: put a screenshot named 10_visual_logger*.png in Docs\Screenshots or a saved .bvlog in Docs\VisualLogger.'
 }
 
 # Text that must never be in the upload: e-mail addresses and anything that looks like a key or a password.

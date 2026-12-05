@@ -394,6 +394,9 @@ def perception_config():
     sight.set_editor_property("peripheral_vision_angle_degrees", t("BanditHalfAngle"))
     sight.set_editor_property("detection_by_affiliation", aff)
     sight.set_editor_property("max_age", t("BanditMaxAge"))
+    sight.set_editor_property("auto_success_range_from_last_seen_location", t("BanditAutoSeeRange"))
+    sight.set_editor_property("point_of_view_backward_offset", t("BanditSightBackOffset"))
+    sight.set_editor_property("near_clipping_radius", t("BanditSightNearClip"))
     hearing = unreal.new_object(unreal.AISenseConfig_Hearing, comp)
     hearing.set_editor_property("hearing_range", t("BanditHearingRange"))
     hearing.set_editor_property("detection_by_affiliation", aff)
@@ -1051,6 +1054,7 @@ def place():
 
 
 STEPS = {"assets": [make_assets, make_bb], "sigs": SIGS, "ctx": CTX_JOBS, "pawn": PAWN_JOBS, "aic": AIC_JOBS,
-         "nodes": NODE_JOBS, "eqs": eqs_jobs(), "bt": bt_jobs(), "place": [place], "defaults": [bandit_defaults]}
+         "nodes": NODE_JOBS, "eqs": eqs_jobs(), "bt": bt_jobs(), "place": [place], "defaults": [bandit_defaults],
+         "perception": [perception_config]}
 
 hmlib.run_steps(STEPS, list(globals().get("HM_STEPS") or []))

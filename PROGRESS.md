@@ -20,10 +20,12 @@ layer at a time, from `ai_design.md`. Every build step is a re-runnable Python s
 | Rook (companion) | Done |
 | Bandit squad (7: camp 4 melee + 1 archer, road 2) | Done |
 | The Warden (StateTree with utility) | Done |
-| Docs: `ai_design.md` (+ §10 as built), `debug.md` (23 AI bugs + tooling table), this file, `.claude/skills/game-ai/SKILL.md`, `CHECKLIST.md` | Done (FILL places left for the student) |
+| Docs: `ai_design.md` (+ §10 as built), `debug.md` (25 AI bugs + tooling table), this file, `.claude/skills/game-ai/SKILL.md`, `CHECKLIST.md` | Done (FILL places left for the student) |
 | Editor restart compile check | 0 `[Compiler]` lines, Map check 0 errors (after the fix in debug.md 17) |
-| `sync_tuning.py check` | 25 perception / EQS values, 0 mismatches |
-| Debugger screenshots, Visual Logger capture, video, upload | **Student** — see `CHECKLIST.md` |
+| `sync_tuning.py check` | 28 perception / EQS values, 0 mismatches |
+| Gameplay Debugger screenshots: perception cone, EQS points with scores, BT running | Done — `Docs/Screenshots/01`, `01b`, `03`, `04` |
+| Visual Logger capture of a fight | Done — `Docs/Screenshots/10_visual_logger_fight.png` (the `.bvlog` file is optional, saved by hand) |
+| Asset screenshots (BT graph, StateTree), git log screenshot, video, upload, FILL places | **Student** — see `CHECKLIST.md` |
 
 ## How to play and test
 
@@ -57,7 +59,15 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | 8 | `5c10242` | 12-05 09:05 | Rook: follow spot, sprint, teleport, commands, assist, heal, step aside | `rooktest.py` (debug.md 18–20) |
 | 9 | `fff10af` | 12-05 10:09 | The Warden: `ST_Warden` utility, `STT_WardenBrain`, `STT_WardenAct`, `BP_BossArena` | `wardentest.py`: dormant and invulnerable, wake at 20 m, gate, utility choices, slam and charge telegraphs, wall stun ×2, phase 2 throw, phase 3 enrage + summon, death bark, reward + Ember, reset on player death (debug.md 21–22) |
 | 10 | `98ff0a9` | 12-05 13:46 | `sync_tuning.py`; stale-signature fix; only the player kills the Warden; lamp root fix; Rook spawn in view | sync check/apply in PIE, editor restart, Rook hits leave the Warden at 1 HP |
-| 11 | (this commit) | 12-05 | Docs: this file, the game-ai skill, `ai_design.md` §10, `CHECKLIST.md`, PIE probes in the repo, `tests/tp.py` (teleport to the places to film), `Tools/package_submission.ps1` (builds the upload zips) | `tp.py` in PIE: all 8 places, screenshots; the packaging script on a test name: both zips open with the right files |
+| 11 | `945231e` | 12-05 14:13 | Docs: this file, the game-ai skill, `ai_design.md` §10, `CHECKLIST.md`, PIE probes in the repo, `tests/tp.py` (teleport to the places to film), `Tools/package_submission.ps1` (builds the upload zips) | `tp.py` in PIE: all 8 places, screenshots; the packaging script on a test name: both zips open with the right files |
+
+| 12 | `4768826` | 12-05 15:49 | Player could not move: input events bound to the project's actions | real key presses in PIE: W moves 7 m |
+| 13 | `3e7571f` | 12-05 16:08 | Mira's Goods open 06:00–20:00, Mira at the stall on time, working-hours board (user request) | shop probe while skipping hours (debug.md 24) |
+| 14 | `7fe4953` | 12-05 16:14 | Sprint 3x faster (user request) | speed read-back in PIE |
+| 15 | `bfbada4` | 12-05 16:47 | Off-road slowdown, NPCs prefer roads (`NQF_PreferRoad`), enemy health bars, throw animation (user request) | road / off-road speed probe, path cost probe, screenshots |
+| 16 | `c82a482` | 12-05 17:00 | "Slowed because of grass" note, Rook command messages (user request) | screenshots in PIE |
+| 17 | `067d1da` | 12-05 17:07 | Name tags over every NPC | screenshots in PIE |
+| 18 | (this commit) | 12-05 | Debugger proof: GDT screenshots, Visual Logger fight capture; bandits keep seeing a player beside them (debug.md 25) | camp fight sampled for 40 s: all bandits in Combat, target visible |
 
 ## Requirement → where to see it
 
@@ -69,7 +79,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | Perception | `AIC_Bandit`, `AIC_Villager`, `AIC_Rook`, `AIC_Warden` | Gameplay Debugger Perception category: sight cone and hearing range |
 | ≥ 2 Smart Object types | 5 `SOD_*` definitions | villagers at the fields, anvils, well, market and inn benches |
 | Gameplay tags | 69 tags (`AI.State.*`, `AI.Boss.*`, `Bark.*` …) | `wardentest.py info` prints `AI.Boss.*`; tags change with the bark subtitles |
-| DA_AITuning + DataTables | `DA_AITuning` (122 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
+| DA_AITuning + DataTables | `DA_AITuning` (125 fields), `DT_Barks`, `DT_Items` | change a value, run `sync_tuning.py check` / `apply` |
 
 ## How the work was done
 
