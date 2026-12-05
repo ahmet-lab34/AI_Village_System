@@ -351,6 +351,10 @@ def sig_pawns():
     for n in ("HomeSpot", "WorkSpot", "MarketSpot", "InnSpot"):
         hmlib.var(VILLAGER, n, "Actor", editable=True)
     hmlib.func(VILLAGER, "GreetEvent", [("Dist", "float")], [("Event", "name"), ("Ok", "bool")], strict=True)
+    hmlib.var(VILLAGER, "bAsleep", "bool", "false")
+    hmlib.var(VILLAGER, "WakeUntil", "float", "-100.0")
+    hmlib.func(VILLAGER, "SetAsleep", [("On", "bool")], strict=True)
+    hmlib.func(VILLAGER, "NightRest", [("Loud", "bool")], [("Awake", "bool")], strict=True)
     hmlib.compile_bp(VILLAGER, quiet=True)
     hmlib.compile_bp(MIRA, quiet=True)
 
@@ -378,6 +382,7 @@ def sig_nodes():
     hmlib.func(s, "ActivityFor", [("Hour", "float"), ("Job", "int")], [("Act", "int")], strict=True)
     hmlib.func(s, "CatchUp", [("C", "AIC_Villager_C")], strict=True)
     hmlib.func(node("BTS_VillagerSocial"), "Social", [("C", "AIC_Villager_C")], strict=True)
+    hmlib.func(node("BTS_VillagerSocial"), "Night", [("C", "AIC_Villager_C"), ("D", "float")], strict=True)
     for n in NODES:
         hmlib.compile_bp(node(n), quiet=True)
 
@@ -415,6 +420,32 @@ PAWN_JOBS = [
     # BP_Mira overrides this (11_shop.py): "welcome" while the shop is open, "closed" within 5 m otherwise
     F(VILLAGER, "GreetEvent", """(fn GreetEvent (Dist)
   (return "Bark.Greet" (< Dist T.GreetRange)))"""),
+
+    # lying on the floor: the mesh (feet at Z -90, facing +Y) is rolled onto its back and moved half a body
+    # length back, so the body lies along the villager's facing, centred on the capsule
+    F(VILLAGER, "SetAsleep", """(fn SetAsleep (On)
+  (if (== On @bAsleep)
+    (return))
+  (set! bAsleep On)
+  (if On
+    (Transformation|SetRelativeLocation :self @Character:Mesh :NewLocation (Math|Vector|MakeVector SLEEP_X 0.0 SLEEP_Z))
+    (Transformation|SetRelativeRotation :self @Character:Mesh :NewRotation (Math|Rotator|MakeRotator :Roll SLEEP_ROLL :Pitch 0.0 :Yaw -90.0))
+    (else
+      (Transformation|SetRelativeLocation :self @Character:Mesh :NewLocation (Math|Vector|MakeVector 0.0 0.0 -90.0))
+      (Transformation|SetRelativeRotation :self @Character:Mesh :NewRotation (Math|Rotator|MakeRotator :Roll 0.0 :Pitch 0.0 :Yaw -90.0)))))"""
+      .replace("SLEEP_X", "-85.0").replace("SLEEP_Z", "-78.0").replace("SLEEP_ROLL", "90.0")),
+
+    # called by BTS_VillagerSocial while the villager is at home at night. Loud = the player jumps nearby:
+    # wake up for VillagerWakeTime seconds and complain; otherwise fall asleep again once that time is over
+    F(VILLAGER, "NightRest", """(fn NightRest (Loud)
+  (bind now (Utilities|Time|GetGameTimeinSeconds))
+  (if Loud
+    (set! WakeUntil (+ now T.VillagerWakeTime)))
+  (bind awake (< now @WakeUntil))
+  (CallFunction|SetAsleep :On (not awake))
+  (if Loud
+    (CallFunction|Say :EventName "Bark.Villager.WokenUp" :Cooldown T.VillagerWokenBarkCooldown))
+  (return awake))"""),
     CMP(VILLAGER),
     CMP(MIRA),
     villager_defaults,
@@ -626,7 +657,16 @@ NODE_JOBS = [
   (bind v (Class|AICVillager|GetVillager :self C))
   (bind pp (Game|GetPlayerPawn :PlayerIndex 0))
   (bind d (Math|Vector|Distance(Vector) (Transformation|GetActorLocation :self v) (Transformation|GetActorLocation :self pp)))
-  (bind fleeing (== (Class|AICVillager|GetCurActivity :self C) 4))
+  (bind act (Class|AICVillager|GetCurActivity :self C))
+  (bind home (AI|Components|Blackboard|GetValueasVector :self (Class|AICVillager|GetBBC :self C) :KeyName "HomeLocation"))
+  (bind atHome (and (== act 3) (< (Math|Vector|Distance(Vector) (Transformation|GetActorLocation :self v) home) T.VillagerSleepRadius)))
+  ; Home is only chosen at night (HomeStartHour..WorkStartHour): at home = asleep, no look-at, no greeting
+  (if (not atHome)
+    (Class|BPVillager|SetAsleep :self v :On false))
+  (if atHome
+    (CallFunction|Night :C C :D d)
+    (return))
+  (bind fleeing (== act 4))
   (bind still (< (Math|Vector|VectorLength (Transformation|GetVelocity :self v)) 30.0))
   (if (and (not fleeing) (and still (< d T.LookAtRange)))
     (AI|SetFocus :self C :NewFocus pp)
@@ -637,6 +677,18 @@ NODE_JOBS = [
   (bind (ev ok) (Class|BPVillager|GreetEvent :self v :Dist d))
   (if ok
     (Class|BPHMCharacter|Say :self v :EventName ev :Cooldown T.GreetCooldown)))"""),
+
+    # asleep: no focus, no greeting. A player jumping (moving up or down faster than 1 m/s) within VillagerWakeRange wakes the villager,
+    # who looks at the player and complains until NightRest lets them sleep again
+    F(node("BTS_VillagerSocial"), "Night", """(fn Night (C D)
+  (bind v (Class|AICVillager|GetVillager :self C))
+  (bind pp (Game|GetPlayerPawn :PlayerIndex 0))
+  (bind loud (and (< D T.VillagerWakeRange) (> (Math|Float|Absolute(Float) (.z (Transformation|GetVelocity :self pp))) 100.0)))
+  (bind awake (Class|BPVillager|NightRest :self v :Loud loud))
+  (if awake
+    (AI|SetFocus :self C :NewFocus pp)
+    (else
+      (AI|ClearFocus :self C))))"""),
 ] + [CMP(node(n)) for n in NODES]
 
 

@@ -18,6 +18,7 @@ TAGS = [
     "AI.Boss.Phase1", "AI.Boss.Phase2", "AI.Boss.Phase3", "AI.Boss.Stunned", "AI.Boss.Enraged", "AI.Boss.PhaseShift",
     # bark events (DT_Barks.Event)
     "Bark.Greet", "Bark.Flee", "Bark.Safe", "Bark.Work", "Bark.Market", "Bark.Inn", "Bark.Home",
+    "Bark.Villager.WokenUp",
     "Bark.Shop.Welcome", "Bark.Shop.Buy", "Bark.Shop.Sell", "Bark.Shop.NotEnoughGold",
     "Bark.Shop.Closed", "Bark.Shop.Ember",
     "Bark.Rook.EnterVillage", "Bark.Rook.PlayerLowHP", "Bark.Rook.Kill", "Bark.Rook.SeeBoss",
@@ -68,6 +69,10 @@ TUNING = [
     # home at nightfall (NightStartHour), each villager in their own house; the inn is the evening before it
     ("Villager", "MarketEndHour", "float", 14), ("Villager", "InnStartHour", "float", 18),
     ("Villager", "HomeStartHour", "float", 20),
+    # night at home: asleep on the floor within SleepRadius of the home spot; a player jumping within
+    # WakeRange wakes the villager for WakeTime seconds (one complaint every WokenBarkCooldown)
+    ("Villager", "VillagerSleepRadius", "float", 200), ("Villager", "VillagerWakeRange", "float", 450),
+    ("Villager", "VillagerWakeTime", "float", 12), ("Villager", "VillagerWokenBarkCooldown", "float", 4),
     ("Villager", "SlotUseTime", "float", 40), ("Villager", "SmartObjectSearchRadius", "float", 4000),
     # AI LOD: an unseen villager far from the player and from its destination is moved there at once
     ("Villager", "CatchUpDistance", "float", 6000), ("Villager", "CatchUpPlayerDistance", "float", 4000),
@@ -167,6 +172,12 @@ _B = [
     ("Villager", "Bark.Market", "Time for a bite on the square."),
     ("Villager", "Bark.Inn", "An ale sounds about right."),
     ("Villager", "Bark.Home", "Long day. Off to bed."),
+    ("Villager", "Bark.Villager.WokenUp", "Hey man, it is the middle of the night, go sleep."),
+    ("Villager", "Bark.Villager.WokenUp", "Some of us work at dawn, you know."),
+    ("Villager", "Bark.Villager.WokenUp", "Stop that racket and go to bed!"),
+    ("Villager", "Bark.Villager.WokenUp", "Who jumps around in a house at this hour?"),
+    ("Mira", "Bark.Villager.WokenUp", "Hey man, it is the middle of the night, go sleep."),
+    ("Mira", "Bark.Villager.WokenUp", "The shop opens at six. Let me sleep!"),
 
     ("Mira", "Bark.Shop.Welcome", "Welcome to Mira's Goods!"),
     ("Mira", "Bark.Shop.Welcome", "Looking for something?"),

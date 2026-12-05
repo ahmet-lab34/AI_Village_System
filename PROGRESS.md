@@ -73,6 +73,7 @@ Bandit camp (260, 80). Ruins arena with the Warden (300, -320) on the hill. The 
 | 19 | (this commit) | 12-05 | Hiding bushes: `BP_HideBush` blocks bandit sight, 7 placed at the camp and the forest road, "Hidden in the bush" note (user request) | PIE: inside a camp bush, unseen for 18 s with bandits 10–14 m away and one at 2.4 m facing it; 5 m outside the same bush, seen within 3 s and attacked |
 | 20 | (this commit) | 12-05 | Villagers go home at nightfall (20:00), each to their own house; inn moved to 18–20; a villager without a house shares one (user request) | PIE: 19:10 all at the inn, Mira at the stall; 21:30 all 7 inside 7 different houses |
 | 21 | (this commit) | 12-05 | Bush rules (fighting bandits keep you, suspicious ones investigate the bush, 3 m = found) and the squad call into the fight (user request); debug.md 26–27 | PIE: suspicious bandit walks to the bush and attacks at 1.4 m; fighting bandit keeps attacking after the player hides 7 m away; one bandit's fight pulls in the two within 20 m |
+| 22 | (this commit) | 12-05 | Villagers sleep on the floor at home at night, no greetings; a player jumping in the house wakes them with a complaint (user request) | PIE: at 22:30 all 7 asleep; 1.8 m from Wren for 30 s, no bark; one jump, Wren stands, faces the player, says "Who jumps around in a house at this hour?"; asleep again 12 s later; all standing at 06:50 |
 
 ## Requirement → where to see it
 
