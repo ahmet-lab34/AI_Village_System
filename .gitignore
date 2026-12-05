@@ -31,3 +31,7 @@ Desktop.ini
 # Python caches from agent scripts
 __pycache__/
 *.pyc
+
+# Upload files built by Tools/package_submission.ps1, and Visual Logger recordings (they go in the zip, not in git)
+Submission/
+*.bvl

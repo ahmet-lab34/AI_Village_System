@@ -4,6 +4,8 @@ DGD727 · Week 10 · Lab Task 07 · Unreal Engine 5.8 · built with an agent thr
 
 > **Author:** <!-- FILL: Name Surname -->
 > **My design intent, in my own words:** <!-- FILL: 3–6 sentences on what you want the player to feel in Hollowmere and why you chose these behaviours. This section must be yours. -->
+>
+> Sections 0–9 are the design as written before the first asset (first commit). **Section 10** records what changed while building and why, the tech map as built, and every DA_AITuning value.
 
 ---
 
@@ -239,3 +241,61 @@ Camp: 5 bandits (4 melee + 1 archer). Forest road: 2 road patrols. Total 7.
 8. Rook.
 9. The Warden (StateTree utility).
 10. Debugger screenshots, Visual Logger capture, video — see CHECKLIST.md.
+
+---
+
+## 10. As built (2026-12-05)
+
+What changed while building, and why. Every change has a debug.md entry or a reason here.
+
+### 10.1 Changes per system
+
+| System | Design said | Built | Why |
+|---|---|---|---|
+| Navigation | Invokers on every AI pawn | Plus static `BP_NavAnchor` invokers along the village → farm road and at both ends | Long villager routes had no navmesh at the far end (debug.md 16) |
+| Villagers | Walk everywhere | **AI LOD catch-up**: an unseen villager far from its destination and from the player is moved near the destination; seen villagers always walk | A true-scale walk took six game hours on a 12-minute day (debug.md 15) |
+| Smart Objects | 4 definitions, benches tagged `SO.Market` / `SO.Inn` | 5 definitions: `SOD_Field`, `SOD_Anvil`, `SOD_Well`, `SOD_MarketBench`, `SOD_InnBench`, all using our behavior `BP_GB_UseSlot` (config `BP_GBC_UseSlot`: looping montage, face the object) | The engine's animation behavior did not play the montage here (debug.md 13); every branch first stops the old behavior (debug.md 14) |
+| Bandits | 8 custom BT nodes | 9: `BTS_FocusTarget` added | Moving archers lost their target focus (debug.md 7) |
+| Bandits | — | EQS points are projected onto the navmesh before the path test | Unprojected points on slopes all failed (archer near the tower) |
+| Rook | EQS_FollowSpot scored "closest to Rook" | Also scores "beside the player" and "close to the player"; a fallback point when every EQS item fails (indoors) | Rook stood behind the camera, or 25 m away when the player was inside a house (debug.md 19, 20) |
+| Rook | Never steals the boss kill | Built in `BP_Warden.OnModifyDamage`: a hit that is not the player's leaves the Warden at 1 HP | Found missing in the docs review (debug.md 23) |
+| Rook | — | Spawns 2.5 m to the player's right, in view | Placed 3 m behind, he filled the edge of the screen at the start |
+| Warden | Considerations bound to `STT_WardenBrain` outputs | The brain (global task) writes `DistM`, `SlamReady`, `ChargeReady`, `ThrowReady`, `SummonReady` onto `BP_Warden` every tick; the considerations bind to those Actor properties | The StateTree tool binds consideration inputs only to the context actor or root parameters |
+| Warden | States = attacks | `Root → Dormant` (guard act; enter: `bAwake` false) and `Fight` (enter: `bAwake` true; leaves when `bAwake` turns false). One state task `STT_WardenAct` (parameter `Act` 0–5) runs every act and finishes when the act ends | One task class for all acts; the Warden waits until the player enters the arena |
+| Warden | — | While dormant the brain writes neutral inputs (`DistM` 99, ready flags 0); the dormant Warden takes no damage and turns to watch the player approach | Stale inputs from the last fight (debug.md 21); no cheese from outside the arena |
+| Warden | Summon 2 bandits | 1 melee bandit + 1 archer (`SummonCount` 2) at two summon spots; they fight the player and stay after the Warden dies; a reset removes them | A mixed pair forces the player to move |
+| Arena | Gate closes, opens on death | `BP_BossArena` checks every 0.2 s: the fight starts within 26 m (height difference < 8 m); it **resets** when the player dies or goes beyond 32 m (full HP, phase 1, dormant, gate open); the death opens the gate and pays the reward | A fair retry instead of a half-dead boss |
+| Data | Numbers in DA_AITuning | 116 fields. 8 were added at the end (Rook/Boss sight radii and angles, bandit flee distances) so that **every** asset-held number is in DA_AITuning and `sync_tuning.py` can check it | The last literals in the build scripts |
+| World | Lamps light the village at night | The lamp head and light now sit on the 3 m post | The scaled post was the Blueprint's root and lifted them to 9 m (debug.md tooling table) |
+
+**Known limits (kept on purpose):**
+- Act timings that match an animation (summon spawn at 0.6 s, slam recovery 0.8 s, throw release 0.6 s) stay in `BP_Warden` next to the montage they belong to. Everything a designer tunes is in DA_AITuning.
+- The Rook follow re-query interval (`RookFollowRequery`) is stored in `BT_Rook` when the tree is built. After changing it, rebuild the tree (`12_rook.py` step `bt`); `sync_tuning.py` covers perception and EQS only.
+- The utility curves (distance bands of each attack) live in `ST_Warden`, not in DA_AITuning: they are the boss's personality and are edited in the StateTree editor.
+
+### 10.2 Tech map as built
+
+| Requirement | As built |
+|---|---|
+| Behavior Tree with ≥ 3 custom Blueprint nodes | `BT_Bandit` with **9**: `BTT_SetAlertState`, `BTT_PickPatrolPoint`, `BTT_MeleeAttack`, `BTT_ShootArrow`, `BTT_Bark`, `BTT_ResolveSuspicion`, `BTS_BanditSenses`, `BTS_FocusTarget`, `BTD_HasAttackToken`. Also `BT_Villager` (`BTS_VillagerSchedule`, `BTS_VillagerSocial`) and `BT_Rook` (`BTS_RookBrain`) |
+| StateTree with utility considerations | `ST_Warden`: state `Fight` uses *Try Select Children With Highest Utility*. Slam, Charge and Throw each have two Float Input considerations, a distance curve and a readiness input (0 or 1), combined with the default *And* (minimum): a ready attack scores its curve value, an attack on cooldown scores 0. Summon: constant 1.0 and readiness. Approach: constant 0.15 as the fallback. Phase gates are enter conditions. Global task `STT_WardenBrain`, state task `STT_WardenAct` |
+| ≥ 3 EQS queries | **7**: `EQS_Cover`, `EQS_ArcherSpot`, `EQS_Circle`, `EQS_SearchPoint`, `EQS_Flee`, `EQS_FollowSpot`, `EQS_RookCombatSpot`; contexts `EQC_Target`, `EQC_LastKnown`, `EQC_Player`, `EQC_Camera`, `EQC_NoStand` |
+| AIPerception | `AIC_Bandit` sight + hearing + damage, `AIC_Villager` hearing, `AIC_Rook` sight, `AIC_Warden` sight |
+| ≥ 2 Smart Object types | 5 definitions (above); the six villagers claim, use and release them through the 12-minute day |
+| Gameplay tags | 69: `AI.State.*` 7, `AI.Villager.*` 5, `AI.Rook.*` 5, `AI.Boss.*` 5 (Phase1–3, Stunned, Enraged), `Bark.*` 40, `Noise.*` 2, `SO.*` 5 |
+| Data | `DA_AITuning` (116 fields), `DT_Barks` (54 lines, 5 speakers), `DT_Items` (8 items + the locked Warden's Ember); `sync_tuning.py` keeps perception and EQS in step with DA_AITuning |
+
+### 10.3 DA_AITuning values as built
+
+Distances in cm, times in seconds (hours where the name says Hour), percentages as 0–1. Generated from `Tools/AgentScripts/hm_data.py`, the file `01_data.py` fills DA_AITuning from.
+
+| Group | Field and value |
+|---|---|
+| Time | DayLengthSeconds 720 · StartHour 7.5 · NightStartHour 20 · NightEndHour 6 |
+| Villager | VillagerWalkSpeed 160 · VillagerRunSpeed 450 · LookAtRange 400 · GreetRange 600 · GreetCooldown 30 · CombatHearingRange 2500 · QuietTimeToReturn 30 · WorkStartHour 6 · MarketStartHour 12 · MarketEndHour 14 · InnStartHour 19 · HomeStartHour 23 · SlotUseTime 40 · SmartObjectSearchRadius 4000 · CatchUpDistance 6000 · CatchUpPlayerDistance 4000 |
+| Subtitles | SubLineDuration 3.5 · SubMaxLines 2 · SubRange 1500 · SubFullOpacityRange 500 · SubMinOpacity 0.35 |
+| Shop | ShopOpenHour 8 · ShopCloseHour 20 · ShopRestockHour 6 · ShopSellFactor 0.5 · StartGold 120 · ShopInteractRange 300 · ShopClosedBarkRange 500 |
+| Rook | RookFollowMin 250 · RookFollowMax 500 · RookFollowRequery 0.5 · RookSprintDistance 1200 · RookTeleportDistance 4000 · RookTeleportBehindCamera 700 · RookWalkSpeed 450 · RookSprintSpeed 750 · RookAssistMin 300 · RookAssistMax 600 · RookAttackDamage 8 · RookAttackCooldown 1.5 · RookHealThreshold 0.3 · RookHealCooldown 60 · RookHealAmount 40 · RookStepAsideTrigger 150 · RookStepAsideDistance 250 · RookBarkCooldown 6 · RookSightRadius 2500 · RookLoseSightRadius 3000 · RookHalfAngle 75 |
+| Bandit | BanditSightRadius 1500 · BanditLoseSightRadius 2000 · BanditHalfAngle 70 · BanditHearingRange 2000 · BanditMaxAge 5 · BanditSuspiciousTime 2 · BanditSearchTime 20 · BanditSearchRadius 800 · BanditMaxMeleeTokens 2 · BanditMeleeRange 180 · BanditMeleeDamage 10 · BanditMeleeCooldown 1.2 · BanditCircleMin 400 · BanditCircleMax 700 · BanditCoverRadius 1000 · BanditCoverHoldTime 3 · ArcherMin 1000 · ArcherMax 1500 · ArrowDamage 8 · ArcherFireInterval 2 · ArrowSpeed 2500 · AlertNoiseRange 2000 · RetreatHealthPct 0.2 · RetreatAllyRadius 1000 · BanditHP 60 · ArcherHP 40 · BanditPatrolSpeed 200 · BanditCombatSpeed 450 · BanditFleeMin 1000 · BanditFleeMax 2000 |
+| Boss | BossHP 600 · BossPhase2Pct 0.6 · BossPhase3Pct 0.3 · SlamRadius 400 · SlamTelegraph 0.8 · SlamDamage 25 · SlamCooldown 4 · ChargeSpeed 1400 · ChargeTelegraph 0.6 · ChargeMaxTime 2 · ChargeDamage 20 · StunTime 2 · VulnerableMultiplier 2 · ChargeCooldown 7 · ThrowMinRange 800 · ThrowDamage 15 · ThrowCooldown 5 · SummonCount 2 · EnrageSpeedMultiplier 1.25 · BossWalkSpeed 300 · BossRewardGold 250 · BossSightRadius 3500 · BossLoseSightRadius 4000 · BossHalfAngle 70 |
+| Player | PlayerHP 100 · PlayerWalkSpeed 500 · PlayerSprintSpeed 750 · PlayerMeleeDamage 20 · PlayerMeleeRange 200 · PlayerMeleeCooldown 0.5 · PlayerBoltDamage 15 · PlayerBoltCooldown 0.6 · CombatNoiseRange 2500 |
